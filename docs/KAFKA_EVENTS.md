@@ -34,7 +34,8 @@ Booking publishes booking-events, Payment publishes payment-events, both keyed b
 |+ payment-events PaymentFailed|P, reasonCode|Booking releases pending hold. Notification records failure|
 |+ refund-requests RefundRequested|P, reasonCode|Booking publishes keyed by paymentId. Payment deduplicates and reverses captured funds|
 |+ payment-events PaymentRefunded|P, refundedAt|Notification records reversal|
-|+ account-events AccountRegistered|userId, name, phone|Auth publishes keyed by userId. User creates profile once, never overwrites subsequent edits|
+
+Phase 3.2 uses synchronous REST and a persistent pending status for profile creation. No Kafka account event is published or consumed.
 
 ## Delivery and recovery
 
@@ -42,4 +43,4 @@ Booking publishes booking-events, Payment publishes payment-events, both keyed b
 2. Consumers validate schema and producer permissions. Insert inbox ID and perform local changes including any new outbox writes in one transaction. Commit offsets after commit. Ignore known IDs and enforce business uniqueness even for different IDs. Route external side effects through durable work records with provider idempotency.
 3. Retry transient consumer failures after 1, 5 and 30 seconds on the partition. Send permanent or exhausted records to the source topic with suffix .DLT with original ID, partition, offset and sanitized error. Confirm durable dead-letter publication before advancing. Alert on lag, oldest outbox age, dead letters and unresolved charges. Keep failed outbox rows for retry.
 4. No cross-topic ordering guarantee. Guard Booking transitions against current state and deadline. Never infer confirmation from receipt. Order inbox display by occurredAt and link notices to current booking state. Ignore stale returns using returnedAt. Reconcile missing profile and payment outcomes against source owners. After repair replay with original IDs through restricted operations, verify final state and audit the replay.
-5. Restrict topic and group permissions per table, encrypt broker traffic and isolate account-events and dead letters containing personal data. Agree retention before deployment. Keep dedupe history at least as long as possible replay.
+5. Restrict topic and group permissions per table, encrypt broker traffic and isolate dead letters containing personal data. Agree retention before deployment. Keep dedupe history at least as long as possible replay.

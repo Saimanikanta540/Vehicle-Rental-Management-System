@@ -6,6 +6,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import com.wtn.auth.entity.*;
 import com.wtn.auth.repository.AccountRepository;
 import com.wtn.auth.service.AuthService;
+import com.wtn.auth.service.ProfileProvisioning;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.*;
@@ -28,12 +31,16 @@ class AuthServiceTest {
     private static final AccountRepository accounts = mock(AccountRepository.class);
     private static final String email = "customer@example.org";
 
+    static RSAKey testKey() throws Exception {
+        return new RSAKeyGenerator(2048).keyIDFromThumbprint(true).generate();
+    }
+
     @BeforeAll
     static void setup() throws Exception {
-        var key = config.signingKey();
+        var key = testKey();
         encoder = config.encoder(key);
         decoder = config.decoder(key, accounts);
-        service = new AuthService(accounts, passwords, encoder);
+        service = new AuthService(accounts, passwords, encoder, mock(ProfileProvisioning.class));
     }
 
     @BeforeEach
@@ -146,7 +153,7 @@ class AuthServiceTest {
     void rejectsExpiredWrongIssuerAudienceAndSignature() throws Exception {
         account(Role.CUSTOMER, true);
         Instant future = Instant.now().plusSeconds(120);
-        JwtEncoder other = config.encoder(config.signingKey());
+        JwtEncoder other = config.encoder(testKey());
         for (String bad : List.of(
                 sign(encoder, "auth-service", "vehicle-rental", Instant.now().minusSeconds(1)),
                 sign(encoder, "other", "vehicle-rental", future),

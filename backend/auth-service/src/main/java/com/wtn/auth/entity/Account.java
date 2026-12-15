@@ -23,6 +23,7 @@ public class Account {
     private String registrationKey;
     private String pendingName;
     private String pendingPhone;
+    private String profileStatus = "PENDING";
 
     protected Account() {}
 
@@ -39,6 +40,9 @@ public class Account {
     }
 
     public Long getUserId() { return userId; }
+    public String getPendingName() { return pendingName; }
+    public String getPendingPhone() { return pendingPhone; }
+    public String getProfileStatus() { return profileStatus; }
     public String getPasswordHash() { return passwordHash; }
     public Role getRole() { return role; }
     public boolean isEnabled() { return enabled; }

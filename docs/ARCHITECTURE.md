@@ -12,9 +12,8 @@ flowchart LR
  G --> B[Booking 8084] --> BD[(booking_db)]
  G --> P[Payment 8085] --> PD[(payment_db)]
  G --> N[Notification 8086] --> ND[(notification_db)]
- A --> K[Kafka]
- K --> U
- B <--> K
+ A <-->|profile provisioning and access checks| U
+ B <--> K[Kafka]
  P <--> K
  K --> V
  K --> N

@@ -2,6 +2,15 @@ package com.wtn.auth;
 
 import com.wtn.auth.entity.*;
 import com.wtn.auth.repository.AccountRepository;
+import com.sun.net.httpserver.HttpServer;
+import com.wtn.auth.service.ProfileProvisioning;
+import java.net.InetSocketAddress;
+import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import java.net.URI;
 import java.net.http.*;
 import java.util.*;
@@ -11,6 +20,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -20,6 +31,44 @@ import static org.mockito.Mockito.*;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties =
     "spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration")
 class AuthHttpTest {
+    @TempDir static Path directory;
+    private static HttpServer users;
+    private static volatile int userStatus;
+    private static volatile String received;
+    private static final String internalKey = UUID.randomUUID().toString();
+    @Autowired ProfileProvisioning profiles;
+    @Value("${auth.keystore-password}") char[] keystorePassword;
+
+    @DynamicPropertySource
+    static void settings(DynamicPropertyRegistry registry) throws Exception {
+        // Use the actual JDK keytool format with a disposable key outside the repository.
+        String tool = System.getProperty("os.name").startsWith("Windows") ? "keytool.exe" : "keytool";
+        Path store = directory.resolve("auth.p12");
+        String pass = UUID.randomUUID().toString();
+        var command = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", tool).toString(),
+            "-genkeypair", "-alias", "auth", "-keyalg", "RSA", "-keysize", "2048", "-storetype", "PKCS12",
+            "-keystore", store.toString(), "-storepass:env", "TEST_KEY_PASSWORD", "-dname", "CN=AuthService");
+        command.environment().put("TEST_KEY_PASSWORD", pass);
+        assertEquals(0, command.start().waitFor());
+        registry.add("auth.keystore", store::toString);
+        registry.add("auth.keystore-password", () -> pass);
+        users = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        users.createContext("/internal/profiles/7", exchange -> {
+            try (exchange) {
+                received = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                boolean authorized = internalKey.equals(exchange.getRequestHeaders().getFirst("X-Profile-Key"));
+                exchange.sendResponseHeaders(authorized && exchange.getRequestMethod().equals("PUT") ? userStatus : 403, -1);
+            }
+        });
+        users.start();
+        registry.add("services.internal-key", () -> internalKey);
+        registry.add("services.user-url", () -> "http://127.0.0.1:" + users.getAddress().getPort());
+    }
+
+    @AfterAll
+    static void stop() {
+        if (users != null) users.stop(0);
+    }
     @MockitoBean AccountRepository accounts;
     @Autowired PasswordEncoder passwords;
     @Autowired JsonMapper json;
@@ -40,15 +89,25 @@ class AuthHttpTest {
             HttpResponse.BodyHandlers.ofString());
     }
 
-    @Test
-    void registersOnlyCustomerAndNeverReturnsPassword() throws Exception {
+    private Account savedAccount() {
         Account saved = mock(Account.class);
         when(saved.getUserId()).thenReturn(7L);
+        when(saved.getProfileStatus()).thenReturn("PENDING");
+        when(saved.getPendingName()).thenReturn("Ravi Kumar");
+        when(saved.getPendingPhone()).thenReturn("9876543210");
         when(accounts.saveAndFlush(any())).thenReturn(saved);
+        return saved;
+    }
+
+    @Test
+    void registersOnlyCustomerAndNeverReturnsPassword() throws Exception {
+        userStatus = 503;
+        savedAccount();
         var response = post("register", registration, UUID.randomUUID().toString(), null);
         assertEquals(201, response.statusCode(), response.body());
         assertEquals("/api/auth/accounts/7", response.headers().firstValue("Location").orElseThrow());
         assertEquals("PENDING", json.readTree(response.body()).get("profileStatus").asString());
+        verify(accounts, never()).markProfileCreated(anyLong());
         var argument = ArgumentCaptor.forClass(Account.class);
         verify(accounts).saveAndFlush(argument.capture());
         Account account = argument.getValue();
@@ -57,6 +116,44 @@ class AuthHttpTest {
         assertTrue(passwords.matches(password, account.getPasswordHash()));
         assertFalse(response.body().contains(password));
         assertFalse(response.body().contains(account.getPasswordHash()));
+    }
+
+    @Test
+    void registrationCreatesProfileSynchronouslyWithoutCredentials() throws Exception {
+        userStatus = 204;
+        savedAccount();
+        var response = post("register", registration, UUID.randomUUID().toString(), null);
+        assertEquals(201, response.statusCode());
+        assertEquals("CREATED", json.readTree(response.body()).get("profileStatus").asString());
+        assertEquals(json.readTree("{\"name\":\"Ravi Kumar\",\"phone\":\"9876543210\"}"), json.readTree(received));
+        var order = inOrder(accounts);
+        order.verify(accounts).saveAndFlush(any());
+        order.verify(accounts).markProfileCreated(7L);
+    }
+
+    @Test
+    void retriesExistingPendingAccountsOnlyAfterAcknowledgement() {
+        Account saved = savedAccount();
+        when(accounts.findByProfileStatusOrderByUserId("PENDING")).thenReturn(List.of(saved));
+        userStatus = 503;
+        profiles.retryPending();
+        verify(accounts, never()).markProfileCreated(anyLong());
+        userStatus = 204;
+        profiles.retryPending();
+        verify(accounts).markProfileCreated(7L);
+    }
+
+    @Test
+    void accountAccessRequiresServiceKey() throws Exception {
+        Account account = savedAccount();
+        when(account.isEnabled()).thenReturn(true);
+        when(account.getRole()).thenReturn(Role.CUSTOMER);
+        when(accounts.findById(7L)).thenReturn(Optional.of(account));
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/internal/accounts/7/access"));
+        assertEquals(401, client.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode());
+        var response = client.send(request.header("X-Profile-Key", internalKey).build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, response.statusCode());
+        assertEquals("PENDING", json.readTree(response.body()).get("profileStatus").asString());
     }
 
     @Test
@@ -73,7 +170,7 @@ class AuthHttpTest {
         }
         assertEquals(400, post("register", registration, null, null).statusCode());
         assertEquals(400, post("register", registration, "bad", null).statusCode());
-        verifyNoInteractions(accounts);
+        verify(accounts, never()).saveAndFlush(any());
     }
 
     @Test
@@ -92,8 +189,13 @@ class AuthHttpTest {
         assertEquals("Bearer", result.get("tokenType").asString());
         assertEquals("STAFF", result.get("role").asString());
         String token = result.get("accessToken").asString();
+        // Reload the same PKCS12 as a second AuthService startup would.
+        var config = new SecurityConfig();
+        var reloaded = config.signingKey(directory.resolve("auth.p12").toString(), keystorePassword);
+        Jwt verified = config.decoder(reloaded, accounts).decode(token);
+        assertEquals("12", verified.getSubject());
         assertEquals(200, post("login", body, null, token).statusCode());
-        verify(accounts).findById(12L);
+        verify(accounts, times(2)).findById(12L);
         assertEquals(401, post("login", body, null, "invalid").statusCode());
         assertEquals(401, post("login", body.replace(password, UUID.randomUUID().toString()), null, null).statusCode());
     }

@@ -4,13 +4,14 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.wtn.auth.repository.AccountRepository;
-import java.security.GeneralSecurityException;
-import java.security.KeyPairGenerator;
-import java.security.interfaces.RSAPrivateKey;
-import java.security.interfaces.RSAPublicKey;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.security.KeyStore;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -35,15 +36,15 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder(12);
     }
 
-    // Phase 3.1 is a single local instance. Restarting it invalidates outstanding tokens.
     @Bean
-    RSAKey signingKey() throws GeneralSecurityException {
-        var generator = KeyPairGenerator.getInstance("RSA");
-        generator.initialize(2048);
-        var pair = generator.generateKeyPair();
-        return new RSAKey.Builder((RSAPublicKey) pair.getPublic())
-            .privateKey((RSAPrivateKey) pair.getPrivate())
-            .keyID(UUID.randomUUID().toString()).build();
+    RSAKey signingKey(@Value("${auth.keystore}") String path,
+                      @Value("${auth.keystore-password}") char[] password) throws Exception {
+        KeyStore store = KeyStore.getInstance(Path.of(path).toFile(), password);
+        RSAKey key = RSAKey.load(store, "auth", password);
+        if (key == null || !key.isPrivate() || key.size() < 2048) {
+            throw new IllegalStateException("Expected RSA private key under alias auth");
+        }
+        return new RSAKey.Builder(key).keyIDFromThumbprint().build();
     }
 
     @Bean
@@ -82,7 +83,8 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain security(HttpSecurity http) throws Exception {
+    SecurityFilterChain security(HttpSecurity http, @Value("${services.internal-key}") String secret) throws Exception {
+        if (secret.isBlank() || secret.length() < 32) throw new IllegalStateException("Set PROFILE_SERVICE_KEY");
         var roles = new JwtGrantedAuthoritiesConverter();
         roles.setAuthoritiesClaimName("role");
         roles.setAuthorityPrefix("ROLE_");
@@ -94,6 +96,12 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
                 .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+                .requestMatchers(HttpMethod.GET, "/internal/accounts/*/access")
+                .access((authentication, context) -> {
+                    String supplied = context.getRequest().getHeader("X-Profile-Key");
+                    return new AuthorizationDecision(supplied != null && MessageDigest.isEqual(
+                        secret.getBytes(StandardCharsets.UTF_8), supplied.getBytes(StandardCharsets.UTF_8)));
+                })
                 .anyRequest().denyAll())
             .oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
             .build();

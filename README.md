@@ -1,8 +1,8 @@
 # Vehicle Rental Management System
 
-**Phase 3.1 complete · AuthService**
+**Phase 3.2 complete · UserService and AuthService integration**
 
-The project owner verified registration, login, JWT generation, BCrypt password hashing and negative scenarios using Postman and the existing MySQL server on localhost:3306. The final reported run passed all 12 automated tests with zero failures, errors or skips. See the [verification record](docs/IMPLEMENTATION_PLAN.md#phase-31-verification). Phase 3.2 remains on hold.
+The project owner verified both services against MySQL on localhost:3306 and reported 16/16 AuthService tests and 9/9 UserService tests passing. Registration creates a profile automatically. If UserService is unavailable, the account remains usable and AuthService retries pending profiles. JWT-protected reads and updates, access restrictions, persistent RSA signing and shared service authentication were verified. See the [verification record](docs/IMPLEMENTATION_PLAN.md#phase-32-verification). Phase 3.3 remains on hold.
 
 Customers find a vehicle, compare dates and rental charges, reserve it for a limited payment window and receive confirmation after successful payment. Staff record pickup and return. Administrators manage accounts, fleet, reservations and reports.
 
@@ -22,34 +22,68 @@ The planned system uses React, Java 21, Spring Boot, Spring Security with JWT, M
 
 ## Run AuthService locally
 
-[AuthService](backend/auth-service) provides customer registration and login on 127.0.0.1:8081 using Java 21, Spring Boot 4.1.2, BCrypt and RS256 JWTs. It runs independently of VehicleService. There is no gateway or profile service yet.
+[AuthService](backend/auth-service) runs on 127.0.0.1:8081. [UserService](backend/user-service) runs on 127.0.0.1:8083. Both use Java 21 and Spring Boot 4.1.2 with independent Maven wrappers. No gateway, broker or discovery server is needed.
 
 In MySQL Workbench connect to the existing localhost:3306 server and execute once:
 
 ```sql
 CREATE DATABASE IF NOT EXISTS auth_db CHARACTER SET utf8mb4;
 CREATE DATABASE IF NOT EXISTS auth_db_test CHARACTER SET utf8mb4;
+CREATE DATABASE IF NOT EXISTS user_db CHARACTER SET utf8mb4;
+CREATE DATABASE IF NOT EXISTS user_db_test CHARACTER SET utf8mb4;
 ```
 
-In PowerShell from the repository root, use an account with migration and data access to those two schemas. Skip the credential prompts if the variables are already set.
+### One-time RSA setup
+
+Use JDK 21 keytool in PowerShell. Keep the encrypted private keystore outside the repository in your Windows user folder. Use a unique password and keep it in a password manager. Do not regenerate an existing key on restart. Only the exported public certificate is needed by UserService.
 
 ```powershell
-Set-Location backend/auth-service
+$keytool = 'C:\Program Files\Java\jdk-21\bin\keytool.exe'
+New-Item -ItemType Directory -Force "$HOME\.vehicle-rental"
+& $keytool -genkeypair -alias auth -keyalg RSA -keysize 3072 -storetype PKCS12 -keystore "$HOME\.vehicle-rental\auth.p12" -dname "CN=AuthService" -validity 3650
+& $keytool -exportcert -alias auth -keystore "$HOME\.vehicle-rental\auth.p12" -file "$HOME\.vehicle-rental\auth.cer"
+```
+
+Adjust the JDK path if needed. The commands prompt for the keystore password. Optional JWT_KEYSTORE and JWT_CERTIFICATE environment variables override the default file paths. Keep the private file and its password accessible only to AuthService. Tokens issued by Phase 3.1 require a fresh login. New tokens remain valid across restarts for up to 15 minutes.
+
+### Two PowerShell terminals
+
+Open both terminals at the repository root. Run the following in **each** terminal. Use MySQL credentials with access to the corresponding service and test schemas. Supply the same random secret of at least 32 characters in both terminals for PROFILE_SERVICE_KEY. Generate it once in a password manager. It authenticates internal REST requests and is separate from the keystore password. Do not include it in Postman or source control.
+
+```powershell
 $env:DB_HOST = 'localhost'
 $env:DB_PORT = '3306'
 $env:DB_USERNAME = Read-Host 'MySQL username'
 $env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'MySQL password' -AsSecureString)).Password
+$env:PROFILE_SERVICE_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'Shared service key' -AsSecureString)).Password
+```
+
+**Terminal 1 · UserService**
+
+```powershell
+Set-Location backend/user-service
+$env:USER_TEST_DB = 'user_db_test'
+.\mvnw.cmd clean verify
+.\mvnw.cmd spring-boot:run
+```
+
+**Terminal 2 · AuthService**
+
+```powershell
+Set-Location backend/auth-service
+$env:JWT_KEYSTORE_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'Keystore password' -AsSecureString)).Password
 $env:AUTH_TEST_DB = 'auth_db_test'
 .\mvnw.cmd clean verify
 .\mvnw.cmd spring-boot:run
 ```
 
-Flyway creates the accounts table and Hibernate validates it. The two database tests require AUTH_TEST_DB set exactly to auth_db_test and roll back test writes. Startup uses auth_db. No local security override or JWT secret is required. AuthService generates an in-memory RSA key at startup. Tokens expire after 15 minutes or on restart, whichever comes first.
+Check for zero skipped tests before starting each app. Each database suite requires its test switch above. Flyway migrates each schema and Hibernate validates it. AuthService V2 marks earlier registrations PENDING and preserves account IDs. No manual change to the accounts table is needed. USER_SERVICE_URL defaults to http://127.0.0.1:8083 in AuthService. AUTH_SERVICE_URL defaults to http://127.0.0.1:8081 in UserService. Use trusted local addresses only.
 
-Use the [Postman requests](docs/API_CONTRACTS.md#authservice-in-phase-31) to register and log in. Inspect the saved account in Workbench without selecting its hash:
+Use the [Postman requests](docs/API_CONTRACTS.md#authservice-in-phase-31) to register and log in, then [read and edit the profile](docs/API_CONTRACTS.md#userservice-in-phase-32). Compare IDs using separate Workbench queries:
 
 ```sql
-SELECT user_id, email, role, enabled, created_at FROM auth_db.accounts;
+SELECT user_id, email, role, enabled, profile_status FROM auth_db.accounts;
+SELECT user_id, name, phone, version FROM user_db.profiles;
 ```
 
 ## Run VehicleService locally

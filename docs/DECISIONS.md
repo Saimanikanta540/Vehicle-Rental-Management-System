@@ -32,6 +32,8 @@ Each row states a classroom default and its implementation gate. Unspecified cap
 
 ## Review priorities
 
+Phase 3.2 implements the profile requirement on pp. 18–19 using the owner's requested synchronous REST integration. Account creation commits first. A durable pending state and idempotent retry replace the proposed account event. Customer and admin profile routes check live AuthService permissions. The local deployment uses an encrypted persistent keystore, exported public certificate and a separate service credential on loopback. These choices leave the PDF's booking and payment Kafka requirements unchanged.
+
 Q1 affects stored data, Q3–Q5 affect customer commitments and money, and Q7 affects physical availability. Record changes with date, rationale, affected contracts and regression cases.
 
 Phase 2 uses the explicitly approved local-only unsecured testing exception pending AuthService. Default configuration denies CRUD. Registration normalization removes spaces and hyphens and converts ASCII letters to uppercase. Only DELETE retires a vehicle. The classroom service uses one local actor for replay keys. Replace it with the authenticated subject before multi-user use.

@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/api/auth")
 public class AuthController {
     private static final Logger log = LoggerFactory.getLogger(AuthController.class);
     private final AuthService auth;
@@ -26,14 +25,19 @@ public class AuthController {
         this.auth = auth;
     }
 
-    @PostMapping("/register")
+    @PostMapping("/api/auth/register")
     public ResponseEntity<Registration> register(@Valid @RequestBody Register input,
             @RequestHeader("Idempotency-Key") UUID key) {
         Registration result = auth.register(input, key);
         return ResponseEntity.created(URI.create("/api/auth/accounts/" + result.userId())).body(result);
     }
 
-    @PostMapping("/login")
+    @GetMapping("/internal/accounts/{id}/access")
+    public Access access(@PathVariable long id) {
+        return auth.access(id);
+    }
+
+    @PostMapping("/api/auth/login")
     public ResponseEntity<Token> login(@Valid @RequestBody Login input, HttpServletRequest request) {
         checkLimit(request.getRemoteAddr(), input.email());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(auth.login(input));

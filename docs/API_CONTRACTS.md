@@ -10,7 +10,7 @@ C customer, S staff, A admin, own means subject must match the resource. A has o
 
 | Method and path | Caller | Input → result |
 |---|---|---|
-|POST /auth/register|Public|name, email, phone, password → userId, profileStatus=PENDING|
+|POST /auth/register|Public|name, email, phone, password → userId, profileStatus (CREATED or PENDING)|
 |POST /auth/login|Public|email, password → 200 accessToken, tokenType=Bearer, expiresIn, userId, role|
 |GET /users/{id}|Own/A|→ Profile or 202 pending with Retry-After during provisioning|
 |PUT /users/{id}|Own/A|name, phone, version → Profile|
@@ -54,7 +54,7 @@ Add header `Idempotency-Key` with a UUID. Postman's `{{$guid}}` generates a new 
 }
 ```
 
-Expect 201, Location /api/auth/accounts/{id} and a body such as `{"userId":"1","profileStatus":"PENDING"}`. The account ID is available immediately. Account management routes and profile provisioning are future work. Name and phone remain pending in AuthService until then. Public signups always create enabled CUSTOMER accounts. Unknown fields including role are rejected with 400. Email is trimmed and lowercased. Repeating the same normalized registration and key returns the same ID. A changed request with that key or a duplicate email with a new key returns 409.
+Expect 201, Location /api/auth/accounts/{id} and a body such as `{"userId":"1","profileStatus":"CREATED"}`. If UserService has not acknowledged the write, status is PENDING and login still works. Account management routes remain future work. Public signups always create enabled CUSTOMER accounts. Unknown fields including role are rejected with 400. Email is trimmed and lowercased. Repeating the same normalized registration and key returns the same ID and retries any pending profile. A changed request with that key or a duplicate email with a new key returns 409.
 
 **POST http://127.0.0.1:8081/api/auth/login**
 
@@ -69,9 +69,39 @@ Expect 200 with accessToken, tokenType Bearer, expiresIn 900, userId and role. I
 
 For a filter check in Postman, repeat login with valid credentials and Authorization → Bearer Token. A valid token permits the request, while a malformed, expired or previously invalidated token returns 401 before login. Clear Authorization for ordinary login. Both endpoints are public. No separate validation endpoint is exposed.
 
+## UserService in Phase 3.2
+
+Use a new email for the registration example above. After login set private Postman variables `userId` and `accessToken` from the response. Select Authorization → Bearer Token and enter `{{accessToken}}` for both requests.
+
+**GET http://127.0.0.1:8083/api/users/{{userId}}**
+
+Expected 200 for the customer's own profile or an administrator reading any profile. A new profile looks like this:
+
+```json
+{"userId":"1","name":"Ravi Kumar","phone":"9876543210","version":0}
+```
+
+When the profile is missing and the account is PENDING, GET returns 202 with Retry-After 60. A missing profile with no pending work returns 404.
+
+**PUT http://127.0.0.1:8083/api/users/{{userId}}**
+
+Send Body → raw → JSON with the version from GET:
+
+```json
+{"name":"Ravi K","phone":"9123456789","version":0}
+```
+
+Expect 200 with the updated profile and incremented version. Repeat GET to check persistence. Supplying an old version returns 409. Unknown fields including role, email, userId or password return 400. Name must be nonblank and at most 100 characters. Phone must contain 7–15 digits.
+
+**Negative and recovery checks in Postman**
+
+- Missing, malformed, expired or incorrectly signed tokens return 401. A disabled account or changed role also invalidates access. Another customer's ID or a STAFF token returns 403. ADMIN can read and edit any existing profile. Neither endpoint changes roles.
+- Stop UserService, register a new account and expect 201 PENDING. Login still succeeds. Restart UserService. AuthService scans pending rows 15 seconds after its own startup and 60 seconds after each scan finishes. Alternatively resend the identical registration with its original fixed UUID. Check for one profile, CREATED status and unchanged edits on replay.
+- If AuthService is unreachable, UserService returns 503 for validly signed profile requests because it cannot verify live account permissions.
+
 ## Payload dictionary
 
-- Profile = userId, name, phone, version. Account = userId, email, role, enabled, version. Email is the login identifier. Registration will queue profile creation once messaging is integrated. A missing profile without pending registration is 404.
+- Profile = userId, name, phone, version. Account = userId, email, role, enabled, version. Email is the login identifier. AuthService provisions profiles by synchronous REST.
 - VehicleInput = vehicleName, vehicleType, registrationNumber, pricePerDay, availabilityStatus. Vehicle adds vehicleId, currency, version. Status is AVAILABLE, MAINTENANCE or RETIRED. Retirement is admin only. Staff cannot undo retirement. Customer list defaults to AVAILABLE. Dates must appear together. Filter conflicts before pagination. Without dates show operational status only.
 - Window = vehicleId, pickupDate, returnDate. Quote adds days, dailyRate, currency, totalAmount. Booking adds to Quote bookingId, customerId, bookingStatus, expiresAt, paymentId?, version, handover? with staff IDs, times and notes. Redact internal staff notes and identifiers for customers.
 - Payment = paymentId, bookingId, amount, currency, paymentMethod, paymentStatus, transactionDate, refundStatus?. Invoice = invoiceNumber, paymentId, bookingId, issuedAt, amount, currency and current refundStatus as separate metadata. Notice = notificationId, bookingId, notificationType, message, createdAt, readAt?.
@@ -99,4 +129,5 @@ Require Idempotency-Key UUID on mutating POSTs except login and on lifecycle PUT
 
 - Booking → Vehicle GET /internal/vehicles/{id} returns Vehicle including version. Vehicle → Booking POST /internal/availability with vehicleIds and paired dates returns conflicting IDs. Never call back into Vehicle during this batch read.
 - Vehicle → Booking PUT /internal/gates/{id}/freeze with operationId, expectedVersion and proposed change returns token or 409. PUT /internal/gates/{id}/finish with token, committed, resultingVersion and blocked returns gate state. Recovery reads Vehicle GET /internal/changes/{operationId} for durable outcome. Replays return recorded outcome.
-- Payment → Booking GET /internal/bookings/{id} returns customerId, bookingStatus, totalAmount, currency, paymentId and expiresAt for authorization and reconciliation. User → Auth GET /internal/accounts/{id}/provisioning returns existence and registration event ID for pending lookup. Use mutually authenticated identities and the same error conventions.
+- Payment → Booking GET /internal/bookings/{id} returns customerId, bookingStatus, totalAmount, currency, paymentId and expiresAt for authorization and reconciliation.
+- Auth → User PUT /internal/profiles/{id} takes only name and phone. A new or previously persisted profile returns 204. User → Auth GET /internal/accounts/{id}/access returns enabled, role and profileStatus or 404. Both routes require the X-Profile-Key service credential. Customer and administrator tokens alone cannot invoke them. Never expose these routes through a gateway.

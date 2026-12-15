@@ -1,17 +1,31 @@
 # Incremental delivery plan
 
-**Phase 3.1 is complete.** AuthService passed automated and manual verification. Phase 3.2 remains on hold until explicitly approved.
+**Phase 3.2 is complete.** Phase 3.3 remains on hold until explicitly approved.
 
 | Phase | Work | Exit evidence |
 |---|---|---|
 |1 Analysis and architecture|Review source, requirements, boundaries, schemas, contracts, threats, risks and tests.|Twelve Markdown files and page traceability approved.|
 |2 Vehicle foundation · Complete|Independent Maven Wrapper, Java 21 JAR, MySQL migrations, Actuator, Postman collection, versioned CRUD and local-only access.|All six Postman operations and all nine automated tests passed with MySQL on localhost:3306.|
 |3.1 AuthService · Complete|Registration, login, BCrypt, JWT issuance and validation, customer-only signup, private auth_db schema.|All 12 automated tests passed. The project owner verified both endpoints and negative scenarios using Postman and MySQL.|
-|3 Remaining identity and routing · On hold|Build UserService, introduce Kafka and profile outbox, add discovery-server and api-gateway, then integrate JWTs across services.|Registration survives delayed profile creation. Profile ownership and disabled accounts tested. Running services discoverable, UI-facing routes resolve by name. Private routes denied.|
+|3.2 UserService and Auth integration · Complete|Synchronous REST provisioning, pending retries, persistent RSA signing, ownership and live role checks.|The project owner verified the integrated services and reported all 25 tests passing.|
+|3 Remaining routing · On hold|Add discovery-server and api-gateway, then integrate JWTs across services.|Running services discoverable, UI-facing routes resolve by name. Private routes denied.|
 |4 Booking and search|Resolve Q3/Q4. Build Booking, integrate fleet gate and availability, quote, create, history, cancellation and expiry. Test with fixture events.|Adjacent dates succeed. Race admits one conflicting request. Rate changes require consent. Expiry releases capacity and replay never reopens a terminal booking.|
 |5 Payments and notifications|Resolve Q5/Q6. Build Payment then Notification. Integrate simulator, invoice, outbox, consumers, retries, reconciliation and refunds.|Success confirms exactly once. Failed or expired holds release. Late charges reverse once. Broker restart recovers notices. Six business apps register and all gateway routes pass.|
 |6 Operations and React|Resolve Q7/Q8. Add staff lifecycle, admin reports and feedback. Create UI with Vite, Router, Axios, auth context and role screens.|Browser completes customer, admin and staff journeys through gateway. Returned rental appears in history with feedback. Invoice and notices visible. UI tests and production build pass.|
 |7 System verification and submission|Resolve Q9 for demo. Run full test matrix, fresh installation, failure drills and demonstration. Package evidence.|All twelve PDF cases pass with linked artifacts. Eight wrappers verify independently. No secrets in deliverables. Reproduce demo from clean checkout and review all fifteen submission items.|
+
+## Phase 3.2 verification
+
+The project owner reported the following final automated results for the existing MySQL server on localhost:3306.
+
+| Service | Passed | Failed | Errors | Skipped |
+|---|---:|---:|---:|---:|
+|AuthService|16|0|0|0|
+|UserService|9|0|0|0|
+
+Both services started successfully. The project owner verified registration, login, automatic profile creation, JWT-protected profile retrieval and updates, unauthorized access rejection and recovery of pending profiles. MySQL records, persistent RSA signing keys and shared service authentication were also verified.
+
+The local Surefire reports available at review confirmed all 16 AuthService tests and eight UserService tests. They showed ProfileMySqlTest as skipped, so the ninth UserService pass is based on the owner's final run. To reproduce the checks, follow the [two-terminal setup](../README.md#two-powershell-terminals) and [Postman examples](API_CONTRACTS.md#userservice-in-phase-32).
 
 ## Phase 3.1 verification
 

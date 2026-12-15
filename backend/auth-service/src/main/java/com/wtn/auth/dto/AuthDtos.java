@@ -39,6 +39,7 @@ public final class AuthDtos {
     }
 
     public record Registration(String userId, String profileStatus) {}
+    public record Access(boolean enabled, Role role, String profileStatus) {}
 
     public record Token(String accessToken, String tokenType, long expiresIn, String userId, Role role) {}
 }

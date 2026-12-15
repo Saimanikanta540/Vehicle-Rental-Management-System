@@ -14,7 +14,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -23,9 +22,12 @@ public class AuthService {
     private final AccountRepository accounts;
     private final PasswordEncoder passwords;
     private final JwtEncoder encoder;
+    private final ProfileProvisioning profiles;
     private final String dummyHash;
 
-    public AuthService(AccountRepository accounts, PasswordEncoder passwords, JwtEncoder encoder) {
+    public AuthService(AccountRepository accounts, PasswordEncoder passwords, JwtEncoder encoder,
+                       ProfileProvisioning profiles) {
+        this.profiles = profiles;
         this.accounts = accounts;
         this.passwords = passwords;
         this.encoder = encoder;
@@ -33,7 +35,7 @@ public class AuthService {
         this.dummyHash = passwords.encode(UUID.randomUUID().toString());
     }
 
-    @Transactional
+    // The repository commits the account before the HTTP call. Never hold a transaction across services.
     public Registration register(Register input, UUID key) {
         var replay = accounts.findByRegistrationKey(key.toString());
         if (replay.isPresent()) {
@@ -53,7 +55,13 @@ public class AuthService {
     }
 
     private Registration registration(Account account) {
-        return new Registration(account.getUserId().toString(), "PENDING");
+        return new Registration(account.getUserId().toString(), profiles.ensureCreated(account));
+    }
+
+    public Access access(long id) {
+        Account account = accounts.findById(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
+        return new Access(account.isEnabled(), account.getRole(), account.getProfileStatus());
     }
 
     public Token login(Login input) {

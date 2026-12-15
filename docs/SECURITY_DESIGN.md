@@ -1,10 +1,12 @@
 # Authentication and authorization
 
-## Phase 3.1 implementation
+## Phase 3.2 implementation
 
-Only registration, login and health are exposed on loopback. AuthService uses BCrypt cost 12 and Spring Security's stateless bearer filter. An in-memory 2048-bit RSA key signs RS256 tokens with a unique key ID. Validation checks signature, key ID, issuer auth-service, audience vehicle-rental, timestamps, token ID and the current account's enabled flag and role. Tokens last 900 seconds and stop working after a restart. No key or password is checked in. The login limiter is local to one process.
+AuthService uses BCrypt cost 12 and signs RS256 tokens with the auth alias in a password-protected PKCS12 keystore outside Git. UserService loads only the exported public certificate. Both derive the key ID from the RSA public key thumbprint and validate signature, key ID, issuer auth-service, audience vehicle-rental, timestamps and token ID. Tokens last at most 900 seconds and survive restarts with the same key. The login limiter is local to one process.
 
-The sections below describe the target system. Persistent key management, private JWKS distribution, key rotation, administrative accounts, cross-service authorization and gateway controls remain future work. VehicleService is unchanged.
+UserService uses method security to restrict customers to their own ID and allow administrators to manage profiles. It checks the caller's enabled flag and role with AuthService on each authorized request. STAFF has no profile routes in Phase 3.2. Internal calls use a separate shared high-entropy PROFILE_SERVICE_KEY of at least 32 characters, compared in constant time. Both services bind only to loopback. Never use plaintext HTTP for these credentials across machines.
+
+See [local key setup](../README.md#one-time-rsa-setup). Keep the keystore and shared key private. Replacing the key requires replacing the trusted certificate and restarting both services, which invalidates earlier tokens. Managed rotation, mutual TLS, private JWKS distribution, administrative account management and gateway controls below remain future work. VehicleService is unchanged.
 
 ## Identity and trust boundaries
 

@@ -8,7 +8,7 @@ IDs are BIGINT, primary IDs auto-increment unless supplied. V(n) means VARCHAR(n
 
 | Owner and table | Columns and constraints | Secondary access |
 |---|---|---|
-|auth_db.accounts|user_id PK, email V(100) U normalized, password_hash V(255), role V(20), enabled BOOLEAN, version, created_at, registration_key V(36) U, pending_name V(100), pending_phone V(15)|role, enabled|
+|auth_db.accounts|user_id PK, email V(100) U normalized, password_hash V(255), role V(20), enabled BOOLEAN, version, created_at, registration_key V(36) U, pending_name V(100), pending_phone V(15), profile_status V(12)|role + enabled, profile_status + user_id|
 |user_db.profiles|user_id supplied PK, name V(100), phone V(15), version, updated_at|primary lookup|
 |vehicle_db.vehicles|vehicle_id PK, vehicle_name V(100), vehicle_type V(50), registration_number V(30) U normalized, price_per_day, currency, availability_status V(30), version, retired_at?|status + type + price + ID|
 |vehicle_db.fleet_changes|operation_id UUID PK, vehicle_id FK, expected_version, resulting_version?, state V(20), payload JSON, updated_at|state + updated_at|
@@ -45,7 +45,9 @@ Use READ COMMITTED. Upsert the gate if absent and lock its PK FOR UPDATE before 
 
 ## Reusable private tables
 
-Phase 3.1 keeps registration replay data on the account itself. A unique registration UUID identifies the request. Compare normalized fields and use BCrypt to match the submitted password against the existing hash. No second password digest or plaintext copy is stored. Pending name and phone support later profile provisioning. Revisit retention and replay when transferring these fields to UserService.
+Auth V2 adds profile_status default PENDING for existing and future accounts. The account commits before the REST call. Only a 204 acknowledgement allows a conditional PENDING to CREATED transition. The original registration name and phone stay in Auth for idempotent registration comparisons with the unique request UUID and BCrypt verification. They are never used as the editable profile after creation. UserService owns the current values. No password or hash goes to user_db.
+
+User V1 uses the Auth ID directly. An atomic MySQL insert with a no-op duplicate-key update preserves edited values and version even if the first acknowledgement was lost. A JPA version field protects subsequent edits. Each service migrates only its own schema.
 
 - Publishers store outbox(event_id UUID PK, topic, partition_key, envelope JSON, created_at, published_at?, attempts, next_attempt_at). Index unpublished due records. Consumers store inbox(consumer, event_id, processed_at) with composite PK.
 - Mutation owners store request_keys(actor, operation, key, body_digest, resource_id?, result_status, created_at) with composite actor/operation/key PK. Store a keyed digest for sensitive bodies, never passwords or bearer tokens. Retain through retry windows. Payment uniqueness survives pruning.
