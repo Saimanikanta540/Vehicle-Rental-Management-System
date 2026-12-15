@@ -1,0 +1,230 @@
+{
+  "info": {
+    "name": "VehicleService local",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8082"
+    }
+  ],
+  "item": [
+    {
+      "name": "Create",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/vehicles",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"vehicleName\": \"Hyundai Creta\",\n  \"vehicleType\": \"SUV\",\n  \"registrationNumber\": \"{{registration}}\",\n  \"pricePerDay\": \"2500.00\",\n  \"availabilityStatus\": \"AVAILABLE\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set(\"registration\", \"AP39AB\" + Date.now());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Create\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"id\", pm.response.json().vehicleId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Duplicate",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/vehicles",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"vehicleName\": \"Hyundai Creta\",\n  \"vehicleType\": \"SUV\",\n  \"registrationNumber\": \"{{registration}}\",\n  \"pricePerDay\": \"2500.00\",\n  \"availabilityStatus\": \"AVAILABLE\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Duplicate\", () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Search",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/vehicles?q={{registration}}&vehicleType=SUV&maxPrice=2500&page=0&size=20",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Search\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/vehicles/{{id}}",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Read\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Edit",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/vehicles/{{id}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"vehicleName\": \"Hyundai Creta\",\n  \"vehicleType\": \"SUV\",\n  \"registrationNumber\": \"{{registration}}\",\n  \"pricePerDay\": \"2800.00\",\n  \"availabilityStatus\": \"AVAILABLE\",\n  \"version\": 0\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Edit\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Maintenance",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/vehicles/{{id}}/status",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"availabilityStatus\": \"MAINTENANCE\",\n  \"version\": 1\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Maintenance\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Retire",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/vehicles/{{id}}",
+        "header": [
+          {
+            "key": "If-Match",
+            "value": "\"2\""
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Retire\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Inspect retired",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/vehicles/{{id}}",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Inspect retired\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Retired\", () => pm.expect(pm.response.json().availabilityStatus).to.eql(\"RETIRED\"));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

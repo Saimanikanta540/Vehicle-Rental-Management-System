@@ -1,6 +1,6 @@
 # Decision register
 
-Phase 1 proposal for review. Only user constraints and explicit source obligations are fixed. Dependencies refer to [implementation phases](IMPLEMENTATION_PLAN.md).
+The owner accepted the Phase 1 baseline and Q1–Q10 defaults for the classroom prototype on 2026-12-15. The original questions below preserve the scope of that decision. Production policies remain open. Dependencies refer to [implementation phases](IMPLEMENTATION_PLAN.md).
 
 ## Source reconciliation
 
@@ -15,7 +15,7 @@ Phase 1 proposal for review. Only user constraints and explicit source obligatio
 
 ## Open policy choices
 
-Each row states a proposed default pending approval and the latest phase for resolution. Unspecified capabilities remain open scope, never inferred PDF requirements.
+Each row states a classroom default and its implementation gate. Unspecified capabilities remain open scope.
 
 | ID / gate | Question | Proposed default and impact |
 |---|---|---|
@@ -32,4 +32,6 @@ Each row states a proposed default pending approval and the latest phase for res
 
 ## Review priorities
 
-Q1 affects stored data, Q3–Q5 affect customer commitments and money, and Q7 affects physical availability. Approve these before relying on the example flows as business policy. Record changes with date, rationale, affected contracts and regression cases.
+Q1 affects stored data, Q3–Q5 affect customer commitments and money, and Q7 affects physical availability. Record changes with date, rationale, affected contracts and regression cases.
+
+Phase 2 uses the explicitly approved local-only unsecured testing exception pending AuthService. Default configuration denies CRUD. Registration normalization removes spaces and hyphens and converts ASCII letters to uppercase. Only DELETE retires a vehicle. The classroom service uses one local actor for replay keys. Replace it with the authenticated subject before multi-user use.

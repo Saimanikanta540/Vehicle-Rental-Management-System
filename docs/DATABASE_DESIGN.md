@@ -1,6 +1,6 @@
 # MySQL logical design
 
-One schema, migration history and restricted runtime account per business app. A single local MySQL instance on 3306 is sufficient. Use versioned Flyway migrations and Hibernate validate. Do not copy root credentials, automatic schema updates or SQL logging from the classroom setup.
+Use only the existing MySQL 8.0.40 server on localhost:3306. Each business app owns a separate schema and migration history. Integration tests use separate MySQL schemas on the same server. Use versioned Flyway migrations and Hibernate validate. The classroom verification uses root via environment variables. Use restricted runtime accounts before deployment. Never include credentials in source.
 
 ## Dictionary
 

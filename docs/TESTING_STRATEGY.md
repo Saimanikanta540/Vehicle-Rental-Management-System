@@ -1,6 +1,6 @@
 # Verification strategy
 
-Planned checks only. Each service first passes wrapper verification with JUnit and Mockito for domain rules, controller/security tests and isolated integration tests using disposable MySQL and Kafka where applicable. Avoid substituting an in-memory database for locking tests. Use fixed clocks and synthetic accounts. Compare Swagger/OpenAPI to REST contracts and validate event examples against producer and consumer fixtures. Run Postman and browser flows only after component checks.
+Planned checks only. Each service first passes wrapper verification with JUnit and Mockito for domain rules, controller/security tests and isolated integration tests using disposable MySQL and Kafka where applicable. Avoid substituting an in-memory database for locking tests. Use fixed clocks and synthetic accounts. Use Postman exclusively for manual REST checks against [API contracts](API_CONTRACTS.md) and validate event examples against producer and consumer fixtures. Run Postman collections and browser UI flows only after component checks.
 
 ## Required demonstration matrix (p. 34)
 

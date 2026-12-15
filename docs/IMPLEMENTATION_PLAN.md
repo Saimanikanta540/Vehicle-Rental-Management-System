@@ -1,16 +1,34 @@
 # Incremental delivery plan
 
-Each row is a gate. Complete service-level tests before integrating dependent functionality. Subsequent phases require approval to leave Phase 1.
+**Phase 2 is complete.** Implementation, migrations, manual API checks and automated tests passed on the existing MySQL server. Phase 3 remains on hold until explicitly approved.
 
 | Phase | Work | Exit evidence |
 |---|---|---|
-|1 Analysis and architecture|Review source, requirements, boundaries, schemas, contracts, threats, risks and tests.|Twelve requested Markdown files, page traceability and outstanding policy choices available. Owner approval pending.|
-|2 Vehicle foundation|Resolve Q1/Q10. Generate only vehicle-service first via Initializr with wrapper, Java 21, JAR, MySQL migrations, Actuator, JWT test identities and layered CRUD.|Clean wrapper verify without installed Maven. Workbench confirms schema isolation. Postman creates, reads, updates and retires the Creta. Invalid data, duplicate registration and forbidden writes fail. Keep incomplete integrations local.|
+|1 Analysis and architecture|Review source, requirements, boundaries, schemas, contracts, threats, risks and tests.|Twelve Markdown files and page traceability approved.|
+|2 Vehicle foundation · Complete|Independent Maven Wrapper, Java 21 JAR, MySQL migrations, Actuator, Postman collection, versioned CRUD and local-only access.|All six Postman operations and all nine automated tests passed with MySQL on localhost:3306.|
 |3 Identity and routing|Resolve Q2. Build Auth then User with separate wrappers. Introduce Kafka and profile outbox. Add discovery-server then api-gateway and replace test identities with real JWTs.|Registration survives delayed profile creation. Login, role checks, profile ownership and disabled accounts tested. Running services discoverable, UI-facing routes resolve by name. Private routes denied.|
 |4 Booking and search|Resolve Q3/Q4. Build Booking, integrate fleet gate and availability, quote, create, history, cancellation and expiry. Test with fixture events.|Adjacent dates succeed. Race admits one conflicting request. Rate changes require consent. Expiry releases capacity and replay never reopens a terminal booking.|
 |5 Payments and notifications|Resolve Q5/Q6. Build Payment then Notification. Integrate simulator, invoice, outbox, consumers, retries, reconciliation and refunds.|Success confirms exactly once. Failed or expired holds release. Late charges reverse once. Broker restart recovers notices. Six business apps register and all gateway routes pass.|
 |6 Operations and React|Resolve Q7/Q8. Add staff lifecycle, admin reports and feedback. Create UI with Vite, Router, Axios, auth context and role screens.|Browser completes customer, admin and staff journeys through gateway. Returned rental appears in history with feedback. Invoice and notices visible. UI tests and production build pass.|
 |7 System verification and submission|Resolve Q9 for demo. Run full test matrix, fresh installation, failure drills and demonstration. Package evidence.|All twelve PDF cases pass with linked artifacts. Eight wrappers verify independently. No secrets in deliverables. Reproduce demo from clean checkout and review all fifteen submission items.|
+
+## Phase 2 verification on localhost:3306
+
+On 2026-12-15 VehicleService connected to MySQL 8.0.40 at localhost:3306/vehicle_db. Flyway applied V1, Hibernate initialized successfully and Workbench showed all five expected tables. Live checks on 8082 returned UP for health and the expected 403 for GET /api/vehicles under the default profile.
+
+The project owner verified all six operations in Postman against the existing server. Creation, listing, retrieval by ID, price update, transition to MAINTENANCE and retirement succeeded. MySQL confirmed that the vehicle remained in vehicle_db.vehicles with status RETIRED and version 3.
+
+The final Maven Surefire reports confirm that all nine tests passed with zero failures, zero errors and zero skipped. VehicleTest passed two unit tests, VehicleIntegrationTest passed six integration tests and DefaultSecurityTest passed one security test. The database-backed tests use vehicle_db_test. See the [VehicleService setup](../README.md#database-setup) to repeat the checks.
+
+## Historical Phase 2 verification on port 3308 · 2026-12-15
+
+From backend/vehicle-service run db/setup.sql as administrator, grant the classroom account schema access and set DB_USERNAME and DB_PASSWORD. DB_HOST and DB_PORT default to 127.0.0.1 and 3306. Set VEHICLE_TEST_DB=vehicle_db_test for the MySQL suites. Follow [setup and commands](../README.md#database-setup).
+
+- Ran `.\mvnw.cmd clean verify` with Java 21.0.5, Maven 3.9.11 and Boot 4.1.2. Nine tests passed, zero failures, errors or skips. Two unit tests, six local MySQL integration tests and one default security test. Concurrent registration returned one 201 and one 409. Default profile denied GET, POST, PUT and DELETE.
+- Started `java -jar target/vehicle-service-0.0.1-SNAPSHOT.jar --spring.profiles.active=local` on 127.0.0.1:8082. An isolated MySQL 8.0.40 process on 3308 hosted vehicle_db and vehicle_db_test. Flyway V1 and Hibernate validation succeeded. MySQL 8.4 remains untested.
+- Health reported UP. Replayed the eight [collection](../backend/vehicle-service/postman/VehicleService.postman_collection.json) requests via an HTTP harness, without running the Postman GUI. Create 201, duplicate 409, search/read/update/status 200, retirement 204 and retired detail 200. MySQL CLI confirmed version 3 and retirement timestamp.
+- No service credentials were supplied for the existing MySQL instance. The temporary instance is separate. The Unix wrapper reported Maven 3.9.11 under Git Bash on Windows. Native Linux was not tested.
+- Before multi-user access add AuthService JWT checks, actor-specific request keys, role restrictions and audit records. BookingService will own date conflicts, fleet freezes and change recovery. Fleet coordination and last-return tables are reserved for future integration. No event processing exists yet.
 
 ## Local demonstration topology
 
@@ -28,7 +46,7 @@ Start MySQL with six private schemas, Kafka broker and Eureka. Start Auth and ot
 |6|Database scripts|Six migration histories and demo seed|
 |7|Spring Boot sources|Six business and two infrastructure roots with wrappers|
 |8|Frontend sources|vehicle-rental-ui with lockfile|
-|9|REST documentation|API_CONTRACTS and verified OpenAPI exports|
+|9|REST documentation|[API_CONTRACTS.md](API_CONTRACTS.md)|
 |10|Postman collection|Gateway scenarios and sanitized environment|
 |11|JUnit and Mockito tests|Suites and reports for all apps|
 |12|Screenshots|Role journeys, failures and discovery|

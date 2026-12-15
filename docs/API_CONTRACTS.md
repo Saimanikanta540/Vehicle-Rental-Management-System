@@ -1,5 +1,9 @@
 # REST contracts
 
+This file is the REST API reference for all services. Use Postman exclusively for manual checks. Import the [VehicleService collection](../backend/vehicle-service/postman/VehicleService.postman_collection.json) and run its requests in order against the local profile at `http://127.0.0.1:8082`. In Postman, send `GET /actuator/health` at the same base URL to check for HTTP 200 and status `UP`.
+
+Phase 2 implements the six public vehicle operations only. The sole local profile on loopback permits classroom testing without a bearer token. All other profiles deny vehicle access. Date filters are rejected with 400 until BookingService is integrated. Search defaults to AVAILABLE, including for local administration. Use the status filter for other states. Registration is normalized to uppercase without spaces or hyphens. Only DELETE with a quoted numeric If-Match can retire inventory. Private fleet coordination contracts remain planned.
+
 All public paths below follow /api through the gateway. Rows marked + extend pp. 19–20. JSON uses camelCase. IDs travel as positive decimal strings for browser precision, money as decimal strings with two places, calendar dates YYYY-MM-DD and timestamps RFC 3339 UTC. Require JSON bodies where listed. Reject unknown write fields. GET and PUT return 200 unless shown. POST creates return 201 and Location unless shown. DELETE returns 204. Lists return {items,page,size,total}, zero-based page, size default 20 maximum 100, stable ID tiebreaker. No body for GET or DELETE.
 
 C customer, S staff, A admin, own means subject must match the resource. A has operational oversight. Personal purchases always use the authenticated customer. All require bearer except public rows.
