@@ -1,6 +1,8 @@
 # Vehicle Rental Management System
 
-**Phase 2 complete · Vehicle Service Foundation**
+**Phase 3.1 complete · AuthService**
+
+The project owner verified registration, login, JWT generation, BCrypt password hashing and negative scenarios using Postman and the existing MySQL server on localhost:3306. The final reported run passed all 12 automated tests with zero failures, errors or skips. See the [verification record](docs/IMPLEMENTATION_PLAN.md#phase-31-verification). Phase 3.2 remains on hold.
 
 Customers find a vehicle, compare dates and rental charges, reserve it for a limited payment window and receive confirmation after successful payment. Staff record pickup and return. Administrators manage accounts, fleet, reservations and reports.
 
@@ -18,9 +20,41 @@ The planned system uses React, Java 21, Spring Boot, Spring Security with JWT, M
 |Who can perform each action?|[Security design](docs/SECURITY_DESIGN.md)|
 |How will delivery be verified?|[Implementation plan](docs/IMPLEMENTATION_PLAN.md) and [testing strategy](docs/TESTING_STRATEGY.md)|
 
+## Run AuthService locally
+
+[AuthService](backend/auth-service) provides customer registration and login on 127.0.0.1:8081 using Java 21, Spring Boot 4.1.2, BCrypt and RS256 JWTs. It runs independently of VehicleService. There is no gateway or profile service yet.
+
+In MySQL Workbench connect to the existing localhost:3306 server and execute once:
+
+```sql
+CREATE DATABASE IF NOT EXISTS auth_db CHARACTER SET utf8mb4;
+CREATE DATABASE IF NOT EXISTS auth_db_test CHARACTER SET utf8mb4;
+```
+
+In PowerShell from the repository root, use an account with migration and data access to those two schemas. Skip the credential prompts if the variables are already set.
+
+```powershell
+Set-Location backend/auth-service
+$env:DB_HOST = 'localhost'
+$env:DB_PORT = '3306'
+$env:DB_USERNAME = Read-Host 'MySQL username'
+$env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'MySQL password' -AsSecureString)).Password
+$env:AUTH_TEST_DB = 'auth_db_test'
+.\mvnw.cmd clean verify
+.\mvnw.cmd spring-boot:run
+```
+
+Flyway creates the accounts table and Hibernate validates it. The two database tests require AUTH_TEST_DB set exactly to auth_db_test and roll back test writes. Startup uses auth_db. No local security override or JWT secret is required. AuthService generates an in-memory RSA key at startup. Tokens expire after 15 minutes or on restart, whichever comes first.
+
+Use the [Postman requests](docs/API_CONTRACTS.md#authservice-in-phase-31) to register and log in. Inspect the saved account in Workbench without selecting its hash:
+
+```sql
+SELECT user_id, email, role, enabled, created_at FROM auth_db.accounts;
+```
+
 ## Run VehicleService locally
 
-Only [backend/vehicle-service](backend/vehicle-service) is implemented. It provides versioned fleet CRUD, registration uniqueness, INR pricing, status changes, retirement and paged search. The classroom defaults in [DECISIONS](docs/DECISIONS.md) are accepted. All other services and the UI are future work.
+[VehicleService](backend/vehicle-service) provides versioned fleet CRUD, registration uniqueness, INR pricing, status changes, retirement and paged search. Its security configuration is unchanged. AuthService tokens do not yet authorize fleet requests.
 
 **Local testing only.** With the sole active profile `local` and address `127.0.0.1`, anyone on the machine can edit inventory. Never expose or proxy this profile. Other configurations deny vehicle access. JWT, role checks and service authentication are outstanding.
 
@@ -66,6 +100,6 @@ Search matches name or normalized registration. The default is AVAILABLE, page 0
 
 **Manual verification complete.** The project owner tested all six vehicle operations in Postman against MySQL 8.0.40 on localhost:3306. Creation, listing, retrieval by ID, price update, maintenance status and retirement passed. MySQL confirmed the retained row was `RETIRED` at version `3`. Flyway V1 succeeded and Actuator reported `UP`.
 
-**Automated verification complete.** All nine tests passed with zero failures, errors or skips. The suite covered two unit tests, six MySQL integration tests and one default security test. See the [verification record](docs/IMPLEMENTATION_PLAN.md). Phase 3 remains on hold.
+**Automated verification complete.** All nine VehicleService tests passed with zero failures, errors or skips. The suite covered two unit tests, six MySQL integration tests and one default security test. See the [verification record](docs/IMPLEMENTATION_PLAN.md).
 
 [Repository](https://github.com/Saimanikanta540/Vehicle-Rental-Management-System) · [Contributor instructions](AGENTS.md) · [Original project brief](docs/Project.pdf)

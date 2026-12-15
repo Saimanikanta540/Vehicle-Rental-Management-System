@@ -37,9 +37,41 @@ C customer, S staff, A admin, own means subject must match the resource. A has o
 |+ GET /notifications|Authenticated|unread? → subject's Notice page|
 |+ PUT /notifications/{id}/read|Own|empty → Notice|
 
+## AuthService in Phase 3.1
+
+In Postman use No Auth and Body → raw → JSON. Define a private local Postman variable named `customerPassword` with at least 12 characters and at most 72 UTF-8 bytes. Use the same value for both requests. Keep credentials and returned tokens out of shared collections.
+
+**POST http://127.0.0.1:8081/api/auth/register**
+
+Add header `Idempotency-Key` with a UUID. Postman's `{{$guid}}` generates a new one per send. For replay testing paste a fixed UUID instead.
+
+```json
+{
+  "name": "Ravi Kumar",
+  "email": "ravi@example.com",
+  "phone": "9876543210",
+  "password": "{{customerPassword}}"
+}
+```
+
+Expect 201, Location /api/auth/accounts/{id} and a body such as `{"userId":"1","profileStatus":"PENDING"}`. The account ID is available immediately. Account management routes and profile provisioning are future work. Name and phone remain pending in AuthService until then. Public signups always create enabled CUSTOMER accounts. Unknown fields including role are rejected with 400. Email is trimmed and lowercased. Repeating the same normalized registration and key returns the same ID. A changed request with that key or a duplicate email with a new key returns 409.
+
+**POST http://127.0.0.1:8081/api/auth/login**
+
+```json
+{
+  "email": "ravi@example.com",
+  "password": "{{customerPassword}}"
+}
+```
+
+Expect 200 with accessToken, tokenType Bearer, expiresIn 900, userId and role. Invalid input returns 400. Unknown email, incorrect credentials and disabled accounts return the same 401. Login is limited to 10 attempts per normalized email and 30 per client IP per clock minute, including successful attempts. Excess requests receive 429 with Retry-After.
+
+For a filter check in Postman, repeat login with valid credentials and Authorization → Bearer Token. A valid token permits the request, while a malformed, expired or previously invalidated token returns 401 before login. Clear Authorization for ordinary login. Both endpoints are public. No separate validation endpoint is exposed.
+
 ## Payload dictionary
 
-- Profile = userId, name, phone, version. Account = userId, email, role, enabled, version. Email is the login identifier. Registration queues profile creation. A missing profile without pending registration is 404.
+- Profile = userId, name, phone, version. Account = userId, email, role, enabled, version. Email is the login identifier. Registration will queue profile creation once messaging is integrated. A missing profile without pending registration is 404.
 - VehicleInput = vehicleName, vehicleType, registrationNumber, pricePerDay, availabilityStatus. Vehicle adds vehicleId, currency, version. Status is AVAILABLE, MAINTENANCE or RETIRED. Retirement is admin only. Staff cannot undo retirement. Customer list defaults to AVAILABLE. Dates must appear together. Filter conflicts before pagination. Without dates show operational status only.
 - Window = vehicleId, pickupDate, returnDate. Quote adds days, dailyRate, currency, totalAmount. Booking adds to Quote bookingId, customerId, bookingStatus, expiresAt, paymentId?, version, handover? with staff IDs, times and notes. Redact internal staff notes and identifiers for customers.
 - Payment = paymentId, bookingId, amount, currency, paymentMethod, paymentStatus, transactionDate, refundStatus?. Invoice = invoiceNumber, paymentId, bookingId, issuedAt, amount, currency and current refundStatus as separate metadata. Notice = notificationId, bookingId, notificationType, message, createdAt, readAt?.

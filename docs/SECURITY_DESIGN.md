@@ -1,5 +1,11 @@
 # Authentication and authorization
 
+## Phase 3.1 implementation
+
+Only registration, login and health are exposed on loopback. AuthService uses BCrypt cost 12 and Spring Security's stateless bearer filter. An in-memory 2048-bit RSA key signs RS256 tokens with a unique key ID. Validation checks signature, key ID, issuer auth-service, audience vehicle-rental, timestamps, token ID and the current account's enabled flag and role. Tokens last 900 seconds and stop working after a restart. No key or password is checked in. The login limiter is local to one process.
+
+The sections below describe the target system. Persistent key management, private JWKS distribution, key rotation, administrative accounts, cross-service authorization and gateway controls remain future work. VehicleService is unchanged.
+
 ## Identity and trust boundaries
 
 1. Allow registration and login through the gateway. Normalize email, validate fields and hash passwords with Spring Security BCrypt using per-password salts. Benchmark cost starting at 12. Proposed minimum 12 characters and maximum 72 UTF-8 bytes, reject truncation. Reject any signup role and create only CUSTOMER. Provision the initial ADMIN out of band using a controlled single-use operation. Admin grants STAFF. Prevent disabling or demoting the last active admin.

@@ -1,16 +1,23 @@
 # Incremental delivery plan
 
-**Phase 2 is complete.** Implementation, migrations, manual API checks and automated tests passed on the existing MySQL server. Phase 3 remains on hold until explicitly approved.
+**Phase 3.1 is complete.** AuthService passed automated and manual verification. Phase 3.2 remains on hold until explicitly approved.
 
 | Phase | Work | Exit evidence |
 |---|---|---|
 |1 Analysis and architecture|Review source, requirements, boundaries, schemas, contracts, threats, risks and tests.|Twelve Markdown files and page traceability approved.|
 |2 Vehicle foundation · Complete|Independent Maven Wrapper, Java 21 JAR, MySQL migrations, Actuator, Postman collection, versioned CRUD and local-only access.|All six Postman operations and all nine automated tests passed with MySQL on localhost:3306.|
-|3 Identity and routing|Resolve Q2. Build Auth then User with separate wrappers. Introduce Kafka and profile outbox. Add discovery-server then api-gateway and replace test identities with real JWTs.|Registration survives delayed profile creation. Login, role checks, profile ownership and disabled accounts tested. Running services discoverable, UI-facing routes resolve by name. Private routes denied.|
+|3.1 AuthService · Complete|Registration, login, BCrypt, JWT issuance and validation, customer-only signup, private auth_db schema.|All 12 automated tests passed. The project owner verified both endpoints and negative scenarios using Postman and MySQL.|
+|3 Remaining identity and routing · On hold|Build UserService, introduce Kafka and profile outbox, add discovery-server and api-gateway, then integrate JWTs across services.|Registration survives delayed profile creation. Profile ownership and disabled accounts tested. Running services discoverable, UI-facing routes resolve by name. Private routes denied.|
 |4 Booking and search|Resolve Q3/Q4. Build Booking, integrate fleet gate and availability, quote, create, history, cancellation and expiry. Test with fixture events.|Adjacent dates succeed. Race admits one conflicting request. Rate changes require consent. Expiry releases capacity and replay never reopens a terminal booking.|
 |5 Payments and notifications|Resolve Q5/Q6. Build Payment then Notification. Integrate simulator, invoice, outbox, consumers, retries, reconciliation and refunds.|Success confirms exactly once. Failed or expired holds release. Late charges reverse once. Broker restart recovers notices. Six business apps register and all gateway routes pass.|
 |6 Operations and React|Resolve Q7/Q8. Add staff lifecycle, admin reports and feedback. Create UI with Vite, Router, Axios, auth context and role screens.|Browser completes customer, admin and staff journeys through gateway. Returned rental appears in history with feedback. Invoice and notices visible. UI tests and production build pass.|
 |7 System verification and submission|Resolve Q9 for demo. Run full test matrix, fresh installation, failure drills and demonstration. Package evidence.|All twelve PDF cases pass with linked artifacts. Eight wrappers verify independently. No secrets in deliverables. Reproduce demo from clean checkout and review all fifteen submission items.|
+
+## Phase 3.1 verification
+
+The project owner reported a final run of 12 tests with 0 failures, 0 errors and 0 skipped. The suite contains seven AuthServiceTest cases, three AuthHttpTest cases and two AuthMySqlTest cases. The final run included both MySQL tests skipped in the earlier build.
+
+The project owner verified [registration and login](API_CONTRACTS.md#authservice-in-phase-31), JWT generation, BCrypt password hashing and negative scenarios using Postman and the existing MySQL server on localhost:3306. See the [Workbench and Maven instructions](../README.md#run-authservice-locally) to repeat the checks.
 
 ## Phase 2 verification on localhost:3306
 
