@@ -1,0 +1,35 @@
+# Decision register
+
+Phase 1 proposal for review. Only user constraints and explicit source obligations are fixed. Dependencies refer to [implementation phases](IMPLEMENTATION_PLAN.md).
+
+## Source reconciliation
+
+| ID | Evidence | Resolution and consequence |
+|---|---|---|
+|D1|pp. 2–5, 33|Six business deployables plus two infrastructure apps. Booking owns pickup and return. Payment has no human role. No extra reporting or handover service.|
+|D2|pp. 7–9,14–15|The shared database is a demonstration. Split users into credentials and profiles, maintain common user ID. Use exact BigDecimal and DECIMAL instead of sample double. Migrations replace automatic updates.|
+|D3|pp. 10–11,32–33|Both pending and confirmed reservations exclude overlaps despite the shorter demo wording. Add unreturned rentals. Serialize by vehicle with a durable gate. This adds coordination but covers even empty reservation sets.|
+|D4|pp. 1,25–26,33|Customer confirmation starts a hold. BookingCreated acknowledges pending payment. Only BookingConfirmed communicates a binding reservation. Adopt the optional transactional outbox for reliability.|
+|D5|pp. 11–18,22–24,29–31|Build Vehicle first locally under test security. Complete search after Booking. Preserve /api paths, use gateway for the integrated UI, paginate list responses and keep tokens in memory.|
+|D6|pp. 5–6,12,27,36 and user request|React with Vite, Java 21 and per-app Maven Wrapper. No global Maven, shared parent checkout requirement or automatic push.|
+
+## Open policy choices
+
+Each row states a proposed default pending approval and the latest phase for resolution. Unspecified capabilities remain open scope, never inferred PDF requirements.
+
+| ID / gate | Question | Proposed default and impact |
+|---|---|---|
+|Q1 / 2|Single branch, currency, timezone, rate precision, scheduled downtime?|Single fleet, INR, Asia/Kolkata business dates, two decimals. Maintenance blocks the whole vehicle and cannot displace live allocations. Date-specific downtime would need interval records.|
+|Q2 / 3|Account verification, reset, deletion, profile fields, role provisioning and session persistence?|Email login, name and phone, admin enable/disable and role changes. No self-service reset, verification or deletion until specified. Re-login on reload.|
+|Q3 / 4|How long to hold, what dates and how to price?|15 minutes from creation, reject past pickup, at least one day, no additional duration cap beyond amount bounds. Snapshot daily price, no fees, deposits, taxes, promotions or insurance. No license or age eligibility rules supplied.|
+|Q4 / 4|When may customers cancel or reschedule? What if payment arrives late?|Allow until handover, full simulated refund if charged. Cancel and rebook for changes. Receipt processed at or after expiry is reversed even if payment started earlier.|
+|Q5 / 5|Provider, retry, receipt format and settlement reconciliation?|Simulator only, one attempt per booking. Definitive failure requires rebooking. Unknown outcome reconciles by same key. JSON invoice displayed with printable view. Real provider, tax invoice and refund policy require separate review.|
+|Q6 / 5|What notification channels and guarantees?|Persist an in-app inbox. Email, SMS, preferences and external delivery guarantees require scope and provider decisions.|
+|Q7 / 6|Handover evidence, late returns, no-shows and damage?|Staff ID, actual timestamp and optional notes. Pickup on scheduled day only. Manual overdue and no-show resolution, no automatic fees. Define reassignment and customer remedies before live operation.|
+|Q8 / 6|Which reports and feedback options?|Admin booking counts by status and pickup range. One private 1–5 rating with optional comment per returned rental. Confirm whether exports or public reviews are required.|
+|Q9 / 7|What deployment, quality and compliance targets apply?|Local demonstration, synthetic data, current Chrome and Firefox, keyboard-accessible forms. Measure latency, error rate and lag. Agree traffic, p95 target, uptime, retention, jurisdiction, backup and recovery objectives before production.|
+|Q10 / 2|Which dependency patches are approved?|Start with the [compatibility matrix](ARCHITECTURE.md), verify support and patch advisories, lock resolved versions after clean builds. Recheck Boot and Cloud together.|
+
+## Review priorities
+
+Q1 affects stored data, Q3–Q5 affect customer commitments and money, and Q7 affects physical availability. Approve these before relying on the example flows as business policy. Record changes with date, rationale, affected contracts and regression cases.

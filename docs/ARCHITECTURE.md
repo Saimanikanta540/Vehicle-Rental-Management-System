@@ -1,0 +1,77 @@
+# Architecture proposal
+
+## Runtime and ownership
+
+```mermaid
+flowchart LR
+ UI[React 5173] --> G[Gateway 8080]
+ G -. discovery .-> E[Eureka 8761]
+ G --> A[Auth 8081] --> AD[(auth_db)]
+ G --> V[Vehicle 8082] --> VD[(vehicle_db)]
+ G --> U[User 8083] --> UD[(user_db)]
+ G --> B[Booking 8084] --> BD[(booking_db)]
+ G --> P[Payment 8085] --> PD[(payment_db)]
+ G --> N[Notification 8086] --> ND[(notification_db)]
+ A --> K[Kafka]
+ K --> U
+ B <--> K
+ P <--> K
+ K --> V
+ K --> N
+ V <-->|internal REST| B
+ P -->|payable snapshot| B
+```
+
+Use independent roots auth-service, vehicle-service, user-service, booking-service, payment-service and notification-service. Each registers under its application name with discovery-server at http://localhost:8761/eureka/. Disable self-registration and registry fetch on the standalone server. api-gateway uses Eureka Client and LoadBalancer with explicit collection and subtree routes under /api for auth, vehicles, users, bookings, payments and notifications respectively, preserving paths to lb://AUTH-SERVICE etc. No automatic exposure of registered apps. Infrastructure apps have no rental tables. MySQL and Kafka are external runtimes.
+
+Auth owns credentials and roles, User owns personal details, Vehicle owns fleet and pricing, Booking owns allocation, rental history and handovers, Payment owns financial truth and invoices, Notification owns inbox delivery. Admin screens compose calls across owners. Internal REST uses discovery, bounded timeouts and authenticated service identities. Fail closed on unavailable allocation or price checks. Retry reads with a bound and jitter, replay writes only with the original key. Never wait on another service inside a database transaction.
+
+## Allocation and settlement
+
+1. Vehicle filters operational candidates and asks Booking for a batch conflict check when dates are supplied. Search is advisory. Booking quotes against a Vehicle snapshot. Return days, daily rate, currency and total. On submit recheck the expected price. Reject a changed rate for renewed consent.
+2. To serialize fleet changes with reservations, Booking maintains a durable gate row per vehicle. Vehicle first obtains a unique freeze token from Booking for any rate, status or retirement change. Booking locks the gate, rejects incompatible existing allocations, then persists the freeze. While frozen reject new holds. Vehicle commits the edit and a durable completion record locally. Booking unfreezes only for the matching token. Recover abandoned changes by checking the durable Vehicle operation state, never by blind timeout. Reject stale snapshots by comparing the gate's last applied fleet version inside the hold transaction. New vehicles start at version zero. See DATABASE_DESIGN.md.
+3. Under the gate lock, expire stale holds, check strict overlap and insert PENDING_PAYMENT plus BookingCreated atomically. Store server time plus 15 minutes as expiresAt. A scheduled sweep and lazy checks use the same guarded transition. Customer commitment here is a reservation request.
+4. Payment verifies ownership and obtains amount and deadline from Booking. Persist an attempt before simulated processing. Record terminal outcome and outbox together. On success issue a receipt invoice. React polls booking status with backoff while events propagate. A successful charge alone does not authorize pickup.
+5. Booking locks gate then booking and applies the following transitions using database UTC time. Store processed event ID in the same transaction. A concurrent cancel, expiry or success must observe the winning transition.
+
+| From | Trigger and guard | To and side effect |
+|---|---|---|
+|PENDING_PAYMENT|Matching success before deadline|CONFIRMED, bind payment and emit BookingConfirmed|
+|PENDING_PAYMENT|Definitive failure or customer/admin cancel|CANCELLED, release and emit BookingCancelled|
+|PENDING_PAYMENT|Now at or after deadline|EXPIRED, release and emit BookingExpired|
+|CONFIRMED|Approved cancellation before pickup|CANCELLED, release and request reversal|
+|CONFIRMED|Staff/admin handover on pickup date|PICKED_UP, record staff and actual time|
+|PICKED_UP|Staff/admin return|RETURNED, record details, release and emit VehicleReturned|
+
+A late success first expires a due hold. For a released booking or a second distinct charge request reversal by payment ID. Ignore duplicate success for the already bound charge. Quarantine mismatched identity, currency or amount and reconcile any charge. Terminal rentals never reopen. Reuse one reversal key across all compensation paths. Payment reconciles unknown outcomes against the simulator before retrying, and periodically compares unsettled successes with Booking. Surface unresolved cases to an admin. A paid cancellation can show refund pending independently of allocation. Never release a picked-up vehicle on a timer. Block handover while another rental remains out, flag overdue conflicts to staff.
+
+### Payment state machine
+
+Payment creates PROCESSING with bookingId as the unique business key. Use paymentId as the stable simulator operation key. A definitive decline marks FAILED and emits PaymentFailed. A timeout marks UNKNOWN and triggers status lookup with the same key. Only a verified capture moves PROCESSING or UNKNOWN to SUCCESSFUL and creates an invoice and PaymentSuccessful atomically. If unresolved at the deadline, Booking expires independently. A later verified decline ends the attempt, while a later capture requires compensation.
+
+Keep the original payment outcome immutable after settlement. RefundRequested creates a separate reversal in PENDING. A verified refund marks it REFUNDED and emits PaymentRefunded. Retry ambiguous results by checking the same refund reference. Escalate exhausted retries to REVIEW and keep the booking closed. A reconciliation worker compares paid records with released bookings and schedules missing reversals under the same unique payment key.
+
+## React application
+
+vehicle-rental-ui/src uses main.jsx for mounting, App.jsx for BrowserRouter and role guards, components for Navbar, Footer, forms and status panels, context/AuthContext.jsx for session and services/api.js for Axios with gateway base http://localhost:8080 and bearer interceptor. Keep domain calls in services and screens in pages.
+
+| Routes | Screens and behavior |
+|---|---|
+| /, /login, /register | Home rental options, Login, Register |
+| /vehicles, /vehicles/:id | VehicleList and VehicleDetails, filters in URL, fetch on mount/filter change, render keyed vehicleId, type and price |
+| /booking/:vehicleId, /payment/:bookingId | Booking dates, quote and consent, Payment countdown from server deadline, pending, failure, confirmation and invoice |
+| /my-bookings, /profile, /notifications | MyBookings customer dashboard, cancellation, history, feedback, profile and inbox |
+| /admin, /staff | AdminDashboard fleet, accounts, bookings and reports. Staff lookup, status and handover forms |
+
+Show loading, empty, validation, conflict and retry states. Preserve submitted keys across ambiguous responses. Refresh on conflict, stop polling on terminal state or unmount and clear personal caches at logout. Display dates without converting calendar days through browser UTC offsets.
+
+## Build selection
+
+| Component | Proposed baseline |
+|---|---|
+|Backend|JDK 21, Maven 3.9.11 via per-app Wrapper, com.wtn, JAR. Spring Boot parent 4.1.2 with spring-cloud-dependencies 2025.1.4 per [release pairing](https://spring.io/blog/2026/10/23/spring-cloud-2025-1-4-has-been-released/) and [Java/Maven requirements](https://docs.spring.io/spring-boot/4.1/system-requirements.html).|
+|Managed libraries|Use Boot dependency management for MVC, validation, Actuator, JPA, MySQL Connector/J, Flyway with MySQL module, Security resource server and JOSE, Spring Kafka, JUnit and Mockito. Cloud BOM owns Eureka server/client, LoadBalancer and Gateway Server WebFlux. Keep MVC and JPA out of gateway. Use [springdoc 3.x](https://springdoc.org/faq.html) for MVC OpenAPI.|
+|Data|MySQL 8.4 LTS InnoDB, Apache Kafka 4.2.x KRaft. Exercise actual managed clients against these lines before freezing patches.|
+|UI|Node 24 LTS with bundled npm, [Vite 8](https://vite.dev/blog/announcing-vite8), React and React DOM 19.2.x, react-router-dom 7.x and Axios 1.x. Commit exact tested npm lockfile.|
+
+These are planning baselines. Check supported patches and advisories before generation, verify dependency trees and service startup before adoption. Use Spring Initializr with wrappers, IntelliJ or Eclipse for Java, VS Code for React, Workbench and Postman for inspection. Under com.wtn.vehicle and equivalent roots separate controller, service, repository, entity, dto and exception with GlobalExceptionHandler. Keep application.properties environment-driven. Lombok optional.

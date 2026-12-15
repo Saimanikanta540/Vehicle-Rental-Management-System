@@ -1,0 +1,31 @@
+# Authentication and authorization
+
+## Identity and trust boundaries
+
+1. Allow registration and login through the gateway. Normalize email, validate fields and hash passwords with Spring Security BCrypt using per-password salts. Benchmark cost starting at 12. Proposed minimum 12 characters and maximum 72 UTF-8 bytes, reject truncation. Reject any signup role and create only CUSTOMER. Provision the initial ADMIN out of band using a controlled single-use operation. Admin grants STAFF. Prevent disabling or demoting the last active admin.
+2. Verify credentials and enabled status with generic failure messages. Throttle by IP and normalized account, audit abnormal attempts. Issue short-lived RS256 access JWTs containing immutable sub=userId, role, iss, aud, iat, exp and jti. Proposed lifetime 15 minutes. Only Auth holds the signing key. Publish public keys at a private configured JWKS endpoint with kid rotation and overlap through previous token expiry.
+3. React keeps the access token in memory, attaches Authorization Bearer only to gateway requests and clears session on logout, reload or expiry. On 401 prompt for login, on 403 show access denied. No refresh or persistent web storage initially. Local logout leaves a copied token valid until expiry. For immediate disable and role changes require a live internal Auth check of enabled and role for protected requests, fail closed on outage. Cache keys, never authorization decisions. Reassess session revocation requirements before release.
+4. Gateway and each service use Spring Security resource server JWT validation filters. Pin algorithm, issuer and audience, validate signature, time bounds and role allowlist, map to ROLE_ADMIN, ROLE_CUSTOMER or ROLE_STAFF. Strip client identity headers. Use method security and check subject against persisted owner before reading or writing. The gateway performs coarse checks. UI guards only control presentation.
+
+## Authorization matrix
+
+| Capability | CUSTOMER | STAFF | ADMIN |
+|---|---|---|---|
+|Search and vehicle detail|Yes|Yes|Yes|
+|Create, edit, retire fleet|No|Status only, no retirement|Yes|
+|Profile and inbox|Own|Own where available|Manage profiles, own inbox|
+|Account access, roles, reports|No|No|Yes|
+|Quote, reserve, pay, rate|Own|No|No impersonation|
+|Booking lookup|Own|Operational|All|
+|Cancel|Own eligible|No|Eligible bookings|
+|Pickup and return|No|Yes|Yes|
+|Payment and invoice lookup|Own|No|All|
+
+Administrative access covers operational management. Customer transactions require customer consent. See [operation-level rules](API_CONTRACTS.md). Default deny unspecified methods, routes and roles. The PDF's admin creation example protects POST /api/vehicles without requiring a second URL.
+
+## Deployment safeguards
+
+- Protect all external requests with TLS outside local development. Allow only configured UI origins including http://localhost:5173 locally, necessary methods and headers including Authorization, Content-Type, If-Match and Idempotency-Key. Expose Location, Retry-After and ETag. Handle preflight at gateway. No wildcard credentials.
+- Stateless bearer-only API uses no automatically attached authentication cookies. Scope CSRF exemptions to those routes. Before adopting cookies use Secure, HttpOnly, appropriate SameSite and CSRF token validation for mutations. Apply restrictive CSP, escape content and avoid rendering untrusted HTML.
+- Keep Eureka, management endpoints, internal routes and broker off public ingress. Allow only required callers using mutual TLS service identities. For account status, allow gateway and business services to call GET /internal/accounts/{id}/access returning enabled and role. Auth checks locally. Broker ACLs follow [event ownership](KAFKA_EVENTS.md).
+- Separate migration, application and operator credentials. Inject secrets from protected configuration, rotate and redact them. Never log passwords, tokens, raw payment details or profile payloads. Use simulator references only. Audit role changes, failed access, staff actions and payment transitions with actor and correlation IDs. Define retention and incident access before real data.

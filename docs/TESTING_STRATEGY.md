@@ -1,0 +1,33 @@
+# Verification strategy
+
+Planned checks only. Each service first passes wrapper verification with JUnit and Mockito for domain rules, controller/security tests and isolated integration tests using disposable MySQL and Kafka where applicable. Avoid substituting an in-memory database for locking tests. Use fixed clocks and synthetic accounts. Compare Swagger/OpenAPI to REST contracts and validate event examples against producer and consumer fixtures. Run Postman and browser flows only after component checks.
+
+## Required demonstration matrix (p. 34)
+
+Use Hyundai Creta, SUV, AP39AB1234, AVAILABLE, INR 2,500 per day. Set a test clock before 10 December in the fixture year. Reset or isolate scenarios that consume the same inventory.
+
+| Case | Action | Expected evidence |
+|---|---|---|
+|T01 F1/F2|Register customer through React|201, hashed credential, matching profile eventually readable|
+|T02 F1|Login with correct email and password|200, verifiable JWT with subject and CUSTOMER|
+|T03 F1|Wrong password|401, no token or account disclosure|
+|T04 F3|Admin adds sample vehicle|201 and Workbench row. Verify list, ID lookup, update and delete on a separate fixture|
+|T05 F3/F9|Customer searches for 10–13 December|Available Creta listed with correct daily price|
+|T06 F4/F5|Quote and reserve that range|3 days, INR 7,500, one pending hold and history row|
+|T07 F4|Another customer requests 12–14 December|409 while pending and after confirmation. 13–14 allowed|
+|T08 F6|Simulator succeeds|Payment lookup succeeds, one invoice and eventual CONFIRMED|
+|T09 F5/F6|Simulator declines another hold|FAILED, no confirmation or invoice, range bookable again|
+|T10 F7|Consume booking and payment events|Receipt and one final booking confirmation visible to owner after success|
+|T11 N3|Access guarded route without token then as wrong role|401 then 403, no state change|
+|T12 F8|Advance clock, staff picks up then records return|Actor and times saved, RETURNED in history, return notice and feedback option|
+
+## Additional gates
+
+- **Auth and User** — Duplicate normalized email, role injection, invalid signature, wrong issuer/audience, expired token, disabled user, stale role, foreign profile and delayed or replayed registration. Confirm no profile overwrite. Test key rotation and log redaction.
+- **Vehicle and Booking** — Equal, reversed and past dates fail. Test enclosing, enclosed, identical, adjacent and different-vehicle windows. Start 20 synchronized distinct requests on an empty vehicle across two instances. Expect one success and 19 conflicts. Race maintenance and rate changes against creation. Crash during freeze, recover by operation token and verify no stale allocation.
+- **Booking and Payment** — Test just before, exactly at and after expiry. Race cancellation, payment and expiry. Simulate lost provider response, duplicate POST, changed payload under same key, late success and amount mismatch. Verify one charge maximum, one reversal when due and no terminal resurrection. Reject premature pickup, double return and handover during overdue use. Verify report totals and one feedback entry.
+- **Kafka and Notification** — Stop broker after commit, crash relay after acknowledgement, replay offsets, reorder success and expiry, inject invalid schema and recover dead letter. Assert durable outbox, one inbox effect per event, no premature confirmation and no maintenance reset on return.
+- **Infrastructure N1–N4** — Test all six prefixes, service loss and re-registration, direct service authorization, CORS preflight, denied private endpoints and cross-schema read denial. Validate problem responses, readiness, correlation IDs and sanitized logs. Measure timeout and lag recovery.
+- **UI and delivery N5** — Component tests for filters, role navigation, accessible errors, countdown, retry, expired login and empty lists. Browser automation through gateway plus manual keyboard and mobile-width review. Confirm no direct service URL or persistent token. Rehearse clean startup, reset and repeat.
+
+Record build versions, fixture clock, test IDs, observed status, sanitized correlation/event IDs, database assertions and screenshots. Use bounded polling for asynchronous assertions, fail on timeout and capture lag diagnostics. Block release on missing required evidence, duplicate charges, overlap, lost confirmation or unauthorized access.

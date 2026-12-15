@@ -1,0 +1,50 @@
+# MySQL logical design
+
+One schema, migration history and restricted runtime account per business app. A single local MySQL instance on 3306 is sufficient. Use versioned Flyway migrations and Hibernate validate. Do not copy root credentials, automatic schema updates or SQL logging from the classroom setup.
+
+## Dictionary
+
+IDs are BIGINT, primary IDs auto-increment unless supplied. V(n) means VARCHAR(n), money DECIMAL(10,2), currency CHAR(3), times UTC DATETIME(6), dates DATE, versions BIGINT starting at zero. Required unless marked ?. U means unique. Use utf8mb4, normalized keys, strict checks on enums, positive rates and amounts, and reject overflow. References across owners are opaque IDs. Only local relationships use foreign keys with restrictive deletion.
+
+| Owner and table | Columns and constraints | Secondary access |
+|---|---|---|
+|auth_db.accounts|user_id PK, email V(100) U normalized, password_hash V(255), role V(20), enabled BOOLEAN, version, created_at|role, enabled|
+|user_db.profiles|user_id supplied PK, name V(100), phone V(15), version, updated_at|primary lookup|
+|vehicle_db.vehicles|vehicle_id PK, vehicle_name V(100), vehicle_type V(50), registration_number V(30) U normalized, price_per_day, currency, availability_status V(30), version, retired_at?|status + type + price + ID|
+|vehicle_db.fleet_changes|operation_id UUID PK, vehicle_id FK, expected_version, resulting_version?, state V(20), payload JSON, updated_at|state + updated_at|
+|vehicle_db.last_returns|vehicle_id PK/FK, booking_id, returned_at|latest return per vehicle|
+|booking_db.gate_operations|operation_id UUID PK, vehicle_id FK to gate, expected_version, resulting_version?, state V(20), updated_at|vehicle_id + updated_at|
+|booking_db.vehicle_gates|vehicle_id supplied PK, fleet_version, freeze_token UUID?, blocked BOOLEAN|freeze_token U|
+|booking_db.bookings|booking_id PK, customer_id, vehicle_id FK to local gate, pickup_date, return_date, daily_rate, currency, total_amount, booking_status V(30), expires_at, payment_id? U, reason V(80)?, created_at, version|vehicle_id + status + pickup_date + return_date, customer_id + created_at, status + expires_at|
+|booking_db.handovers|booking_id PK/FK, pickup_staff_id, picked_up_at, pickup_notes V(500)?, return_staff_id?, returned_at?, return_notes V(500)?|returned_at|
+|booking_db.feedback|booking_id PK/FK, rating TINYINT 1–5, comment V(500)?, created_at|one per returned rental|
+|payment_db.payments|payment_id PK, booking_id U, customer_id, amount, currency, payment_method V(30), payment_status V(30), provider_ref V(100)? U, transaction_date, updated_at, version|customer_id + transaction_date, payment_status + updated_at|
+|payment_db.invoices|invoice_id PK, payment_id U FK, invoice_number V(40) U, issued_at, amount, currency|immutable original|
+|payment_db.reversals|payment_id PK/FK, state V(30), refund_ref V(100)? U, updated_at|state + updated_at|
+|notification_db.notifications|notification_id PK, user_id, booking_id, message V(500), notification_type V(50), event_id UUID U, created_at, read_at?|user_id + created_at + notification_id|
+
+Use CHAR(36) for UUIDs. Monetary columns are exact decimal throughout. Derive rental days from return minus pickup and enforce positive duration and matching total. Check paired return time and actor, return no earlier than pickup. Retire vehicles without erasing past references. Historical totals never use current rates.
+
+## Local relationships
+
+```mermaid
+erDiagram
+ VEHICLES ||--o{ FLEET_CHANGES : changes
+ VEHICLE_GATES ||--o{ BOOKINGS : serializes
+ BOOKINGS ||--o| HANDOVERS : records
+ BOOKINGS ||--o| FEEDBACK : receives
+ PAYMENTS ||--o| INVOICES : issues
+ PAYMENTS ||--o| REVERSALS : compensates
+```
+
+Accounts map to profiles by user_id, to bookings and payments by customer_id and to notifications by user_id. Vehicle maps to a gate by vehicle_id. Booking maps to at most one payment and many notices by booking_id. Validate these links by API or event, never cross-schema joins.
+
+## Allocation invariant
+
+Use READ COMMITTED. Upsert the gate if absent and lock its PK FOR UPDATE before reading reservations, even when there are none. Under that lock reject a frozen, blocked or stale fleet snapshot. Expire due holds. A conflict exists for the same vehicle when existing pickup < requested return AND existing return > requested pickup for live PENDING_PAYMENT, CONFIRMED or PICKED_UP rentals. Treat overdue unreturned rentals as open-ended. Check and insert in one transaction. All allocation writers take locks in gate then booking order. Retry deadlocks with bounded jitter and the same key. The index accelerates this check but does not enforce exclusion.
+
+## Reusable private tables
+
+- Publishers store outbox(event_id UUID PK, topic, partition_key, envelope JSON, created_at, published_at?, attempts, next_attempt_at). Index unpublished due records. Consumers store inbox(consumer, event_id, processed_at) with composite PK.
+- Mutation owners store request_keys(actor, operation, key, body_digest, resource_id?, result_status, created_at) with composite actor/operation/key PK. Store a keyed digest for sensitive bodies, never passwords or bearer tokens. Retain through retry windows. Payment uniqueness survives pruning.
+- Record privileged actions and state transitions in local audit_log(id PK, actor, action, target, previous_state?, new_state?, correlation_id, occurred_at). Index target and time. Restrict export and retention.
