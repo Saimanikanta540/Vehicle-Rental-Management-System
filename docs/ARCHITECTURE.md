@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart LR
- UI[React 5173] --> G[Gateway 8080]
+ UI[React 5173] --> G[Gateway 8540]
  G -. discovery .-> E[Eureka 8761]
  G --> A[Auth 8081] --> AD[(auth_db)]
  G --> V[Vehicle 8082] --> VD[(vehicle_db)]
@@ -27,7 +27,7 @@ AuthService, UserService and VehicleService automatically register using spring.
 
 AuthService calls http://user-service/internal/profiles/{id}. UserService calls http://auth-service/internal/accounts/{id}/access. Spring Cloud LoadBalancer resolves these names through Eureka using an interceptor attached only to each business RestClient. The registry connection uses a direct client. Existing timeouts and the X-Profile-Key header remain in effect. The LoadBalancer cache is disabled because Eureka already caches discoveries. An unavailable peer leaves a registration PENDING or returns 503 for account access checks.
 
-The diagram also shows future services. Gateway routing, Booking, Payment, Notification, Kafka and React remain planned. A future gateway will route by explicit service name without automatically publishing internal endpoints.
+The diagram also shows future services. Booking, Payment, Notification, Kafka and React remain planned. The loopback WebFlux gateway uses explicit load-balanced routes to Auth, User and Vehicle through Eureka. It has no database or automatic discovery routes.
 
 Auth owns credentials and roles, User owns personal details, Vehicle owns fleet and pricing, Booking owns allocation, rental history and handovers, Payment owns financial truth and invoices, Notification owns inbox delivery. Admin screens compose calls across owners. Internal REST uses discovery, bounded timeouts and authenticated service identities. Fail closed on unavailable allocation or price checks. Retry reads with a bound and jitter, replay writes only with the original key. Never wait on another service inside a database transaction.
 
@@ -58,7 +58,7 @@ Keep the original payment outcome immutable after settlement. RefundRequested cr
 
 ## React application
 
-vehicle-rental-ui/src uses main.jsx for mounting, App.jsx for BrowserRouter and role guards, components for Navbar, Footer, forms and status panels, context/AuthContext.jsx for session and services/api.js for Axios with gateway base http://localhost:8080 and bearer interceptor. Keep domain calls in services and screens in pages.
+vehicle-rental-ui/src uses main.jsx for mounting, App.jsx for BrowserRouter and role guards, components for Navbar, Footer, forms and status panels, context/AuthContext.jsx for session and services/api.js for Axios with gateway base http://localhost:8540 and bearer interceptor. Keep domain calls in services and screens in pages.
 
 | Routes | Screens and behavior |
 |---|---|

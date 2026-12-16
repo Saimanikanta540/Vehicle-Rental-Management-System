@@ -1,8 +1,14 @@
 # Vehicle Rental Management System
 
-**Phase 3.3 · Eureka and service discovery complete**
+**Phase 3.4 · API Gateway complete and locally verified on port 8540.**
 
-All 40 automated tests passed with zero failures, errors or skips. The project owner started all four applications, confirmed all three Eureka registrations, checked the registry APIs in Postman and verified inter-service calls, customer registration, login, profile retrieval, pending profile recovery and MySQL records. See the [Phase 3.3 verification results](docs/IMPLEMENTATION_PLAN.md#phase-33-verification).
+The project owner reported 53/53 automated tests passing and all Postman checks performed locally passing. The available Surefire reports show 49 passes, four skips and no failures or errors. See the [verification record](docs/IMPLEMENTATION_PLAN.md#phase-34-verification) for the differences and unconfirmed scenarios.
+
+Restart VehicleService after upgrading from Phase 3.3. Its old JVM denied authenticated vehicle reads until restarted. Use the default secured profile. Fleet role changes take effect on token expiry or fresh login. See [security limitations](docs/SECURITY_DESIGN.md#phase-34-gateway-and-fleet-security).
+
+Use [Postman through the gateway](docs/API_CONTRACTS.md#phase-34-gateway) after starting the five applications below. Jenkins remains on port 8080.
+
+In Phase 3.3 all 40 automated tests passed with zero failures, errors or skips. The project owner started all four applications, confirmed all three Eureka registrations, checked the registry APIs in Postman and verified inter-service calls, customer registration, login, profile retrieval, pending profile recovery and MySQL records. See the [Phase 3.3 verification results](docs/IMPLEMENTATION_PLAN.md#phase-33-verification).
 
 AuthService, UserService and VehicleService register with Eureka. AuthService and UserService resolve each other by service name with Spring Cloud LoadBalancer. The [Phase 3.2 verification](docs/IMPLEMENTATION_PLAN.md#phase-32-verification) covers the earlier direct connections.
 
@@ -32,14 +38,17 @@ Keep the existing MySQL server on localhost:3306, schemas, RSA files and service
 | 2 | UserService 8083 | `Set-Location backend/user-service` then `.\mvnw.cmd spring-boot:run` |
 | 3 | AuthService 8081 | `Set-Location backend/auth-service` then `.\mvnw.cmd spring-boot:run` |
 | 4 | VehicleService 8082 | `Set-Location backend/vehicle-service` then `.\mvnw.cmd spring-boot:run` |
+| 5 | API Gateway 8540 | `Set-Location backend/api-gateway` then `.\mvnw.cmd spring-boot:run` |
 
-Open the [Eureka dashboard](http://localhost:8761/) after step 1. Refresh after the clients start and look for USER-SERVICE, AUTH-SERVICE and VEHICLE-SERVICE marked UP at their corresponding ports. The standalone registry does not list itself. Clients default to `http://localhost:8761/eureka/`. Set `EUREKA_SERVER_URL` before starting a client only if using another trusted local registry. Never place secrets in that URL or instance metadata. The dashboard and registry are unauthenticated and loopback-only.
+The gateway needs only the existing public certificate at `$HOME/.vehicle-rental/auth.cer`. VehicleService also uses this certificate by default. Override its path with `JWT_CERTIFICATE` if needed. Keep private keys and the keystore password in AuthService only. Run `.\mvnw.cmd clean verify` in `backend/api-gateway` to run isolated gateway tests. No database is required for the gateway.
 
-Use Postman for [discovery and recovery checks](docs/API_CONTRACTS.md#phase-33-discovery-checks). Registration and client caches take time to converge. The dashboard may briefly retain a stopped instance. VehicleService's default profile still denies CRUD. Use its local profile only for manual fleet operations.
+Open the [Eureka dashboard](http://localhost:8761/) after step 1. Refresh after the clients start and look for USER-SERVICE, AUTH-SERVICE, VEHICLE-SERVICE and API-GATEWAY marked UP at their corresponding ports. The standalone registry does not list itself. Clients default to `http://localhost:8761/eureka/`. Set `EUREKA_SERVER_URL` before starting a client only if using another trusted local registry. Never place secrets in that URL or instance metadata. The dashboard and registry are unauthenticated and loopback-only.
+
+Use Postman for [discovery and recovery checks](docs/API_CONTRACTS.md#phase-33-discovery-checks). Registration and client caches take time to converge. The dashboard may briefly retain a stopped instance. Use the default VehicleService profile for gateway requests. Stop the gateway before running isolated unsecured fleet tests to avoid stale discovery entries.
 
 ## Run AuthService locally
 
-[AuthService](backend/auth-service) runs on 127.0.0.1:8081. [UserService](backend/user-service) runs on 127.0.0.1:8083. Both use Java 21, Spring Boot 4.1.2 and Spring Cloud 2025.1.5 with independent Maven wrappers. Start Eureka first for service-to-service calls. No gateway or broker is needed.
+[AuthService](backend/auth-service) runs on 127.0.0.1:8081. [UserService](backend/user-service) runs on 127.0.0.1:8083. Both use Java 21, Spring Boot 4.1.2 and Spring Cloud 2025.1.5 with independent Maven wrappers. Start Eureka first for service-to-service calls. The following direct-service checks also work independently of the gateway.
 
 In MySQL Workbench connect to the existing localhost:3306 server and execute once:
 
@@ -107,7 +116,7 @@ SELECT user_id, name, phone, version FROM user_db.profiles;
 
 [VehicleService](backend/vehicle-service) provides versioned fleet CRUD, registration uniqueness, INR pricing, status changes, retirement and paged search. Its security configuration is unchanged. AuthService tokens do not yet authorize fleet requests.
 
-**Local testing only.** With the sole active profile `local` and address `127.0.0.1`, anyone on the machine can edit inventory. Never expose or proxy this profile. Other configurations deny vehicle access. JWT, role checks and service authentication are outstanding.
+**Local testing only.** With the sole active profile `local` and address `127.0.0.1`, anyone on the machine can edit inventory. Never expose or proxy this profile. This profile disables Eureka. The default profile requires JWTs and enforces the [role matrix](docs/SECURITY_DESIGN.md#authorization-matrix).
 
 ### Database setup
 
@@ -149,8 +158,8 @@ Search matches name or normalized registration. The default is AVAILABLE, page 0
 
 ### Verification results
 
-**Manual verification complete.** The project owner tested all six vehicle operations in Postman against MySQL 8.0.40 on localhost:3306. Creation, listing, retrieval by ID, price update, maintenance status and retirement passed. MySQL confirmed the retained row was `RETIRED` at version `3`. Flyway V1 succeeded and Actuator reported `UP`.
+**Phase 2 manual verification complete.** The project owner tested all six vehicle operations in Postman against MySQL 8.0.40 on localhost:3306. Creation, listing, retrieval by ID, price update, maintenance status and retirement passed. MySQL confirmed the retained row was `RETIRED` at version `3`. Flyway V1 succeeded and Actuator reported `UP`.
 
-**Automated verification complete.** All nine VehicleService tests passed with zero failures, errors or skips. The suite covered two unit tests, six MySQL integration tests and one default security test. See the [verification record](docs/IMPLEMENTATION_PLAN.md).
+**Phase 2 automated verification complete.** All nine VehicleService tests passed with zero failures, errors or skips. The suite covered two unit tests, six MySQL integration tests and one default security test. See the [verification record](docs/IMPLEMENTATION_PLAN.md).
 
 [Repository](https://github.com/Saimanikanta540/Vehicle-Rental-Management-System) · [Contributor instructions](AGENTS.md) · [Original project brief](docs/Project.pdf)

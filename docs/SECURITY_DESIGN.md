@@ -1,12 +1,18 @@
 # Authentication and authorization
 
+## Phase 3.4 gateway and fleet security
+
+Gateway and VehicleService independently verify AuthService RS256 signatures with the existing public certificate. Both require the same key ID, issuer, audience, subject, timestamps, token ID and role checks as UserService. Vehicle browsing requires a bearer token. Staff can change operational status, and only admins can create, edit or retire inventory. Vehicle creation and status retries use the verified subject as the request key owner.
+
+The gateway removes common user, role and shared-key headers. Authorization comes from the signed token. Only the two public POST operations and explicitly authorized business paths can reach a service. UserService retains ownership and live account checks. Fleet permissions reflect token claims until expiry. Immediate fleet revocation and audit records remain future work. The sole loopback local profile permits direct classroom vehicle tests with discovery disabled. Keep it isolated from the gateway.
+
 ## Phase 3.2 implementation
 
 AuthService uses BCrypt cost 12 and signs RS256 tokens with the auth alias in a password-protected PKCS12 keystore outside Git. UserService loads only the exported public certificate. Both derive the key ID from the RSA public key thumbprint and validate signature, key ID, issuer auth-service, audience vehicle-rental, timestamps and token ID. Tokens last at most 900 seconds and survive restarts with the same key. The login limiter is local to one process.
 
 UserService uses method security to restrict customers to their own ID and allow administrators to manage profiles. It checks the caller's enabled flag and role with AuthService on each authorized request. STAFF has no profile routes in Phase 3.2. Internal calls use a separate shared high-entropy PROFILE_SERVICE_KEY of at least 32 characters, compared in constant time. Both services bind only to loopback. Never use plaintext HTTP for these credentials across machines.
 
-See [local key setup](../README.md#one-time-rsa-setup). Keep the keystore and shared key private. Replacing the key requires replacing the trusted certificate and restarting both services, which invalidates earlier tokens. Managed rotation, mutual TLS, private JWKS distribution, administrative account management and gateway controls below remain future work. VehicleService is unchanged.
+See [local key setup](../README.md#one-time-rsa-setup). Keep the keystore and shared key private. Replacing the key requires replacing the trusted certificate and restarting all token issuers and verifiers, which invalidates earlier tokens. Managed rotation, mutual TLS, private JWKS distribution, and administrative account management remain future work.
 
 ## Identity and trust boundaries
 

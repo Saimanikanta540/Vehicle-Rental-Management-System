@@ -1,6 +1,6 @@
 # Verification strategy
 
-Planned checks only. Each service first passes wrapper verification with JUnit and Mockito for domain rules, controller/security tests and isolated integration tests using disposable MySQL and Kafka where applicable. Avoid substituting an in-memory database for locking tests. Use fixed clocks and synthetic accounts. Use Postman exclusively for manual REST checks against [API contracts](API_CONTRACTS.md) and validate event examples against producer and consumer fixtures. Run Postman collections and browser UI flows only after component checks.
+Each service first passes wrapper verification with JUnit and Mockito for domain rules, controller/security tests and isolated integration tests using disposable MySQL and Kafka where applicable. Avoid substituting an in-memory database for locking tests. Use fixed clocks and synthetic accounts. Use Postman exclusively for manual REST checks against [API contracts](API_CONTRACTS.md) and validate event examples against producer and consumer fixtures. Run Postman collections and browser UI flows only after component checks.
 
 ## Required demonstration matrix (p. 34)
 
@@ -20,6 +20,12 @@ Use Hyundai Creta, SUV, AP39AB1234, AVAILABLE, INR 2,500 per day. Set a test clo
 |T10 F7|Consume booking and payment events|Receipt and one final booking confirmation visible to owner after success|
 |T11 N3|Access guarded route without token then as wrong role|401 then 403, no state change|
 |T12 F8|Advance clock, staff picks up then records return|Actor and times saved, RETURNED in history, return notice and feedback option|
+
+## Phase 3.4 gateway checks
+
+Run `.\mvnw.cmd clean verify` from backend/api-gateway. GatewayTest uses a random WebFlux port, Spring's reactive simple discovery client, separate loopback HTTP peers and a mocked JWT decoder. It checks routing, bearer forwarding, query strings, status and error responses, header removal, CORS, permissions, claim validation and unavailable instances. VehicleDiscoveryTest exercises the default servlet security chain using a mocked decoder and business service. ProfileHttpTest covers the real downstream ownership rules.
+
+Complete the [Postman checks](API_CONTRACTS.md#phase-34-gateway) with the existing public certificate, MySQL services and Eureka to verify real AuthService signatures end to end. Run VehicleService with the default profile. Keep any unsecured direct tests separate.
 
 ## Phase 3.3 discovery checks
 

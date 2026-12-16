@@ -14,6 +14,8 @@ import java.util.function.Supplier;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
@@ -98,6 +100,9 @@ public class VehicleService {
 
     // Store the reply in the same transaction. A racing unique-key violation rolls back the write.
     private View once(String operation, UUID key, Object input, int status, Supplier<View> write) {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        String actor = authentication instanceof JwtAuthenticationToken
+            ? authentication.getName() : "local";
         String digest;
         try {
             digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
@@ -107,20 +112,20 @@ public class VehicleService {
         }
         var previous = jdbc.query("""
             SELECT body_digest, response_body FROM request_keys
-            WHERE actor='local' AND operation=? AND request_key=?
+            WHERE actor=? AND operation=? AND request_key=?
             """, (rs, row) -> {
                 if (!digest.equals(rs.getString(1))) {
                     throw new ApiFailure(409, "KEY_REUSED", "Key already used with different input");
                 }
                 return json.readValue(rs.getString(2), View.class);
-            }, operation, key.toString());
+            }, actor, operation, key.toString());
         if (!previous.isEmpty()) return previous.getFirst();
 
         View result = write.get();
         jdbc.update("""
             INSERT INTO request_keys(actor, operation, request_key, body_digest, resource_id, result_status, response_body)
-            VALUES ('local', ?, ?, ?, ?, ?, ?)
-            """, operation, key.toString(), digest, result.vehicleId(), status, json.writeValueAsString(result));
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, actor, operation, key.toString(), digest, result.vehicleId(), status, json.writeValueAsString(result));
         return result;
     }
 }

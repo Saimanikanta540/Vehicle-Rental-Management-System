@@ -13,6 +13,10 @@ The owner accepted the Phase 1 baseline and Q1–Q10 defaults for the classroom 
 |D5|pp. 11–18,22–24,29–31|Build Vehicle first locally under test security. Complete search after Booking. Preserve /api paths, use gateway for the integrated UI, paginate list responses and keep tokens in memory.|
 |D6|pp. 5–6,12,27,36 and user request|React with Vite, Java 21 and per-app Maven Wrapper. No global Maven, shared parent checkout requirement or automatic push.|
 
+## Phase 3.4 local port override
+
+The project owner selected port 8540 for the gateway to avoid a conflict with Jenkins. Use this base port for the gateway integration described on pp. 22–24 and 29–31. Existing service ports stay unchanged.
+
 ## Open policy choices
 
 Each row states a classroom default and its implementation gate. Unspecified capabilities remain open scope.

@@ -2,7 +2,7 @@
 
 This file is the REST API reference for all services. Use Postman exclusively for manual checks. Import the [VehicleService collection](../backend/vehicle-service/postman/VehicleService.postman_collection.json) and run its requests in order against the local profile at `http://127.0.0.1:8082`. In Postman, send `GET /actuator/health` at the same base URL to check for HTTP 200 and status `UP`.
 
-Phase 2 implements the six public vehicle operations only. The sole local profile on loopback permits classroom testing without a bearer token. All other profiles deny vehicle access. Date filters are rejected with 400 until BookingService is integrated. Search defaults to AVAILABLE, including for local administration. Use the status filter for other states. Registration is normalized to uppercase without spaces or hyphens. Only DELETE with a quoted numeric If-Match can retire inventory. Private fleet coordination contracts remain planned.
+Phase 2 implements the six public vehicle operations only. The sole local profile on loopback permits classroom testing without a bearer token. Use the JWT-secured default profile for gateway access. Date filters are rejected with 400 until BookingService is integrated. Search defaults to AVAILABLE, including for local administration. Use the status filter for other states. Registration is normalized to uppercase without spaces or hyphens. Only DELETE with a quoted numeric If-Match can retire inventory. Private fleet coordination contracts remain planned.
 
 All public paths below follow /api through the gateway. Rows marked + extend pp. 19–20. JSON uses camelCase. IDs travel as positive decimal strings for browser precision, money as decimal strings with two places, calendar dates YYYY-MM-DD and timestamps RFC 3339 UTC. Require JSON bodies where listed. Reject unknown write fields. GET and PUT return 200 unless shown. POST creates return 201 and Location unless shown. DELETE returns 204. Lists return {items,page,size,total}, zero-based page, size default 20 maximum 100, stable ID tiebreaker. No body for GET or DELETE.
 
@@ -36,6 +36,23 @@ C customer, S staff, A admin, own means subject must match the resource. A has o
 |+ GET /payments/{bookingId}/invoice|Own/A|→ Invoice or 409 until issued|
 |+ GET /notifications|Authenticated|unread? → subject's Notice page|
 |+ PUT /notifications/{id}/read|Own|empty → Notice|
+
+## Phase 3.4 gateway
+
+Set Postman variable `baseUrl` to `http://localhost:8540`. Use the default VehicleService profile. Wait for API-GATEWAY and the three business services to show UP in Eureka. Send the following requests to `{{baseUrl}}` with the original paths. The gateway preserves paths, query parameters, business headers and downstream status codes.
+
+| Request | Discovery target | Expected result |
+|---|---|---|
+| POST /api/auth/register | lb://auth-service | No Auth, fresh email, JSON and a UUID Idempotency-Key as below. Expect 201. |
+| POST /api/auth/login | lb://auth-service | No Auth, registered email and password. Save accessToken and userId privately. |
+| GET or PUT /api/users/{{userId}} | lb://user-service | Bearer token for owner or admin. Use the profile examples below. Another customer's ID returns 403. |
+| GET /api/vehicles?q=Creta&page=0&size=10 | lb://vehicle-service | Any of the three roles can browse. Expect 200. |
+| POST /api/vehicles | lb://vehicle-service | Customer receives 403. Use an existing admin token and the vehicle collection body and UUID for 201. |
+| PUT /api/vehicles/1/status | lb://vehicle-service | Use a real ID, current version, UUID and staff or admin token. Send `{"availabilityStatus":"MAINTENANCE","version":0}`. |
+
+Use Bearer Token `{{accessToken}}` for protected requests. Public registration always creates customers. Use existing privileged accounts for positive staff and admin tests. Missing, malformed and expired tokens return 401. Adding X-Role or X-User-Id cannot grant access. An authenticated GET /internal/accounts/1/access returns 403. Stop VehicleService and repeat the authorized list request to check 503, then restart it and wait for discovery.
+
+For CORS send OPTIONS /api/users/1 with Origin `http://localhost:5173`, Access-Control-Request-Method PUT and Access-Control-Request-Headers Authorization. Expect 200 and the allowed origin. A different unconfigured origin returns 403. Override `CORS_ALLOWED_ORIGINS` with a comma-separated list of trusted origins before gateway startup.
 
 ## AuthService in Phase 3.1
 
@@ -107,7 +124,7 @@ Start [Eureka and the three services](../README.md#start-the-local-registry-and-
 2. Stop UserService with Ctrl+C. Register a different email with a fresh UUID. Expect 201 PENDING and a working login. Restart UserService. Allow for registry propagation and the next retry cycle. Repeat GET and check in Workbench for CREATED and one profile with the matching ID. An identical registration replay must preserve edits.
 3. With an unexpired JWT, stop AuthService. A profile request should return 503 while the caller cannot be verified. Restart AuthService with its original keys. After discovery catches up, the same unexpired token should work.
 
-No gateway is present. Never put the internal shared key in Postman or registry metadata.
+These discovery checks use direct service ports. Never put the internal shared key in Postman or registry metadata.
 
 ## Payload dictionary
 

@@ -22,7 +22,7 @@ class DefaultSecurityTest {
             String path = method.equals("GET") || method.equals("POST") ? "" : "/1";
             var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/vehicles" + path))
                 .method(method, HttpRequest.BodyPublishers.noBody()).build();
-            assertEquals(403, client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode());
+            assertEquals(401, client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode());
         }
     }
 }
