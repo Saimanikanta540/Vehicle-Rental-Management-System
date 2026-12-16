@@ -1,6 +1,6 @@
 # Incremental delivery plan
 
-**Phase 3.2 is complete.** Phase 3.3 remains on hold until explicitly approved.
+**Phase 3.3 is complete and locally verified.** Phase 3.4 has not started.
 
 | Phase | Work | Exit evidence |
 |---|---|---|
@@ -8,11 +8,20 @@
 |2 Vehicle foundation · Complete|Independent Maven Wrapper, Java 21 JAR, MySQL migrations, Actuator, Postman collection, versioned CRUD and local-only access.|All six Postman operations and all nine automated tests passed with MySQL on localhost:3306.|
 |3.1 AuthService · Complete|Registration, login, BCrypt, JWT issuance and validation, customer-only signup, private auth_db schema.|All 12 automated tests passed. The project owner verified both endpoints and negative scenarios using Postman and MySQL.|
 |3.2 UserService and Auth integration · Complete|Synchronous REST provisioning, pending retries, persistent RSA signing, ownership and live role checks.|The project owner verified the integrated services and reported all 25 tests passing.|
-|3 Remaining routing · On hold|Add discovery-server and api-gateway, then integrate JWTs across services.|Running services discoverable, UI-facing routes resolve by name. Private routes denied.|
+|3.3 Eureka and service discovery · Complete|Local eureka-server, client registration and name-based Auth/User REST calls.|All 40 tests passed. The project owner verified discovery and profile recovery locally.|
+|Remaining routing · On hold|Add api-gateway and integrate JWTs across services.|UI-facing routes resolve by name. Private routes denied.|
 |4 Booking and search|Resolve Q3/Q4. Build Booking, integrate fleet gate and availability, quote, create, history, cancellation and expiry. Test with fixture events.|Adjacent dates succeed. Race admits one conflicting request. Rate changes require consent. Expiry releases capacity and replay never reopens a terminal booking.|
 |5 Payments and notifications|Resolve Q5/Q6. Build Payment then Notification. Integrate simulator, invoice, outbox, consumers, retries, reconciliation and refunds.|Success confirms exactly once. Failed or expired holds release. Late charges reverse once. Broker restart recovers notices. Six business apps register and all gateway routes pass.|
 |6 Operations and React|Resolve Q7/Q8. Add staff lifecycle, admin reports and feedback. Create UI with Vite, Router, Axios, auth context and role screens.|Browser completes customer, admin and staff journeys through gateway. Returned rental appears in history with feedback. Invoice and notices visible. UI tests and production build pass.|
 |7 System verification and submission|Resolve Q9 for demo. Run full test matrix, fresh installation, failure drills and demonstration. Package evidence.|All twelve PDF cases pass with linked artifacts. Eight wrappers verify independently. No secrets in deliverables. Reproduce demo from clean checkout and review all fifteen submission items.|
+
+## Phase 3.3 verification
+
+The local Maven Surefire reports match the project owner's results. Eureka Server passed 1/1, AuthService 18/18, UserService 11/11 and VehicleService 10/10. All 40 tests passed with zero failures, errors or skips, including the 11 database-backed tests skipped in the earlier run. The separate registration checks below reran existing tests and are excluded from these totals.
+
+Standalone Eureka uses Java 21, Spring Boot 4.1.2 and Spring Cloud 2025.1.5. The dashboard and registry test passed. A separate automated check registered AUTH-SERVICE, VEHICLE-SERVICE and USER-SERVICE individually against an isolated Eureka server on port 18761. Each test client discovered its own random port. During that check UserService initially tried to load-balance the registry address. Limiting the interceptor to business calls corrected the failure and the registration check passed on retry.
+
+The project owner started all four applications locally and confirmed all three microservices registered with Eureka. The [manual checks](API_CONTRACTS.md#phase-33-discovery-checks) covered the registry APIs in Postman, service discovery, inter-service calls, customer registration, login, profile retrieval, pending profile recovery and MySQL records. See the [automated checks](TESTING_STRATEGY.md#phase-33-discovery-checks) for repeatable discovery tests.
 
 ## Phase 3.2 verification
 

@@ -7,6 +7,7 @@ import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cloud.client.loadbalancer.LoadBalancerInterceptor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -21,13 +22,15 @@ public class ProfileProvisioning {
     private final AccountRepository accounts;
     private final RestClient users;
 
-    public ProfileProvisioning(AccountRepository accounts, @Value("${services.user-url}") String url,
+    public ProfileProvisioning(AccountRepository accounts, LoadBalancerInterceptor loadBalancer,
                                @Value("${services.internal-key}") String key) {
         this.accounts = accounts;
         var factory = new JdkClientHttpRequestFactory(
             HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
         factory.setReadTimeout(Duration.ofSeconds(3));
-        users = RestClient.builder().baseUrl(url).requestFactory(factory)
+        // Only this business client uses discovery. Eureka contacts its registry directly.
+        users = RestClient.builder().baseUrl("http://user-service").requestFactory(factory)
+            .requestInterceptor(loadBalancer)
             .defaultHeader("X-Profile-Key", key).build();
     }
 
@@ -44,7 +47,8 @@ public class ProfileProvisioning {
                 accounts.markProfileCreated(id);
                 return "CREATED";
             }
-        } catch (RestClientException | DataAccessException | TransactionException ex) {
+        } catch (IllegalStateException | RestClientException | DataAccessException | TransactionException ex) {
+            // LoadBalancer reports an empty registry as IllegalStateException.
             // A timeout can also mean the profile committed and its acknowledgement was lost.
             log.warn("Profile {} remains pending ({})", id, ex.getClass().getSimpleName());
         }

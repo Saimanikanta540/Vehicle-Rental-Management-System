@@ -21,6 +21,20 @@ Use Hyundai Creta, SUV, AP39AB1234, AVAILABLE, INR 2,500 per day. Set a test clo
 |T11 N3|Access guarded route without token then as wrong role|401 then 403, no state change|
 |T12 F8|Advance clock, staff picks up then records return|Actor and times saved, RETURNED in history, return notice and feedback option|
 
+## Phase 3.3 discovery checks
+
+Run `.\mvnw.cmd clean verify` in each application directory. EurekaServerTest starts its own server on a random port and checks the dashboard, registry and absence of self-registration. Business tests disable the Eureka client by default. AuthHttpTest and ProfileHttpTest supply local HTTP stand-ins via Spring's simple discovery client. The production LoadBalancer interceptor still resolves logical service names. Removing and restoring entries exercises the missing-instance and recovery paths.
+
+For a separate automated registration check, use a dedicated registry without application traffic. In backend/eureka-server run `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--server.port=18761 --eureka.server.use-read-only-response-cache=false"`. In another terminal set `$env:EUREKA_SERVER_URL = 'http://127.0.0.1:18761/eureka/'`. From each corresponding client directory run only its registration method:
+
+```powershell
+.\mvnw.cmd test "-Dtest=AuthHttpTest#registrationSettings" "-Dtest.eureka=true"
+.\mvnw.cmd test "-Dtest=ProfileHttpTest#registrationSettings" "-Dtest.eureka=true"
+.\mvnw.cmd test "-Dtest=VehicleDiscoveryTest#registrationSettings" "-Dtest.eureka=true"
+```
+
+Each test starts the corresponding application with mocked persistence or business dependencies on a random port. It waits for its own service name, loopback host and actual port to appear through discovery. Stop the test registry and remove the test URL override before normal startup. Complete the [manual checks](API_CONTRACTS.md#phase-33-discovery-checks) separately with MySQL and all three services running.
+
 ## Additional gates
 
 - **Auth and User** — Duplicate normalized email, role injection, invalid signature, wrong issuer/audience, expired token, disabled user, stale role, foreign profile and delayed or replayed registration. Confirm no profile overwrite. Test key rotation and log redaction.

@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @EnabledIfEnvironmentVariable(named = "USER_TEST_DB", matches = "user_db_test")
 @SpringBootTest(properties = {"spring.datasource.url=jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/user_db_test",
-    "services.internal-key=${random.uuid}"})
+    "eureka.client.enabled=false", "services.internal-key=${random.uuid}"})
 @Transactional
 class ProfileMySqlTest {
     @Autowired ProfileRepository profiles;

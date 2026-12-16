@@ -99,6 +99,16 @@ Expect 200 with the updated profile and incremented version. Repeat GET to check
 - Stop UserService, register a new account and expect 201 PENDING. Login still succeeds. Restart UserService. AuthService scans pending rows 15 seconds after its own startup and 60 seconds after each scan finishes. Alternatively resend the identical registration with its original fixed UUID. Check for one profile, CREATED status and unchanged edits on replay.
 - If AuthService is unreachable, UserService returns 503 for validly signed profile requests because it cannot verify live account permissions.
 
+## Phase 3.3 discovery checks
+
+Start [Eureka and the three services](../README.md#start-the-local-registry-and-services). Public URLs, payloads and authorization are unchanged. In Postman, use No Auth to send GET http://localhost:8761/eureka/apps with Accept application/json. Check the three application names, loopback hosts, expected ports and UP status. The registry must contain no credentials, tokens, service keys or private key material. Keep this unauthenticated registry local.
+
+1. Once the dashboard shows all three clients, use the registration request above with a new email and a fixed UUID. Expect 201 CREATED after discovery converges. Login and use the returned token for GET and PUT on the profile. The outbound profile and access checks exercise discovery in both directions.
+2. Stop UserService with Ctrl+C. Register a different email with a fresh UUID. Expect 201 PENDING and a working login. Restart UserService. Allow for registry propagation and the next retry cycle. Repeat GET and check in Workbench for CREATED and one profile with the matching ID. An identical registration replay must preserve edits.
+3. With an unexpired JWT, stop AuthService. A profile request should return 503 while the caller cannot be verified. Restart AuthService with its original keys. After discovery catches up, the same unexpired token should work.
+
+No gateway is present. Never put the internal shared key in Postman or registry metadata.
+
 ## Payload dictionary
 
 - Profile = userId, name, phone, version. Account = userId, email, role, enabled, version. Email is the login identifier. AuthService provisions profiles by synchronous REST.

@@ -1,8 +1,10 @@
 # Vehicle Rental Management System
 
-**Phase 3.2 complete · UserService and AuthService integration**
+**Phase 3.3 · Eureka and service discovery complete**
 
-The project owner verified both services against MySQL on localhost:3306 and reported 16/16 AuthService tests and 9/9 UserService tests passing. Registration creates a profile automatically. If UserService is unavailable, the account remains usable and AuthService retries pending profiles. JWT-protected reads and updates, access restrictions, persistent RSA signing and shared service authentication were verified. See the [verification record](docs/IMPLEMENTATION_PLAN.md#phase-32-verification). Phase 3.3 remains on hold.
+All 40 automated tests passed with zero failures, errors or skips. The project owner started all four applications, confirmed all three Eureka registrations, checked the registry APIs in Postman and verified inter-service calls, customer registration, login, profile retrieval, pending profile recovery and MySQL records. See the [Phase 3.3 verification results](docs/IMPLEMENTATION_PLAN.md#phase-33-verification).
+
+AuthService, UserService and VehicleService register with Eureka. AuthService and UserService resolve each other by service name with Spring Cloud LoadBalancer. The [Phase 3.2 verification](docs/IMPLEMENTATION_PLAN.md#phase-32-verification) covers the earlier direct connections.
 
 Customers find a vehicle, compare dates and rental charges, reserve it for a limited payment window and receive confirmation after successful payment. Staff record pickup and return. Administrators manage accounts, fleet, reservations and reports.
 
@@ -20,9 +22,24 @@ The planned system uses React, Java 21, Spring Boot, Spring Security with JWT, M
 |Who can perform each action?|[Security design](docs/SECURITY_DESIGN.md)|
 |How will delivery be verified?|[Implementation plan](docs/IMPLEMENTATION_PLAN.md) and [testing strategy](docs/TESTING_STRATEGY.md)|
 
+## Start the local registry and services
+
+Keep the existing MySQL server on localhost:3306, schemas, RSA files and service key from Phase 3.2. No database or credentials are needed by Eureka. Stop older service processes before restarting them with the updated dependencies. Use a separate PowerShell terminal at the repository root for each command below. Reuse the [Auth and User environment variables](#two-powershell-terminals) and [Vehicle environment variables](#build-and-launch) in the corresponding terminals.
+
+| Order | Application | Command from repository root |
+|---|---|---|
+| 1 | Eureka 8761 | `Set-Location backend/eureka-server` then `.\mvnw.cmd spring-boot:run` |
+| 2 | UserService 8083 | `Set-Location backend/user-service` then `.\mvnw.cmd spring-boot:run` |
+| 3 | AuthService 8081 | `Set-Location backend/auth-service` then `.\mvnw.cmd spring-boot:run` |
+| 4 | VehicleService 8082 | `Set-Location backend/vehicle-service` then `.\mvnw.cmd spring-boot:run` |
+
+Open the [Eureka dashboard](http://localhost:8761/) after step 1. Refresh after the clients start and look for USER-SERVICE, AUTH-SERVICE and VEHICLE-SERVICE marked UP at their corresponding ports. The standalone registry does not list itself. Clients default to `http://localhost:8761/eureka/`. Set `EUREKA_SERVER_URL` before starting a client only if using another trusted local registry. Never place secrets in that URL or instance metadata. The dashboard and registry are unauthenticated and loopback-only.
+
+Use Postman for [discovery and recovery checks](docs/API_CONTRACTS.md#phase-33-discovery-checks). Registration and client caches take time to converge. The dashboard may briefly retain a stopped instance. VehicleService's default profile still denies CRUD. Use its local profile only for manual fleet operations.
+
 ## Run AuthService locally
 
-[AuthService](backend/auth-service) runs on 127.0.0.1:8081. [UserService](backend/user-service) runs on 127.0.0.1:8083. Both use Java 21 and Spring Boot 4.1.2 with independent Maven wrappers. No gateway, broker or discovery server is needed.
+[AuthService](backend/auth-service) runs on 127.0.0.1:8081. [UserService](backend/user-service) runs on 127.0.0.1:8083. Both use Java 21, Spring Boot 4.1.2 and Spring Cloud 2025.1.5 with independent Maven wrappers. Start Eureka first for service-to-service calls. No gateway or broker is needed.
 
 In MySQL Workbench connect to the existing localhost:3306 server and execute once:
 
@@ -77,7 +94,7 @@ $env:AUTH_TEST_DB = 'auth_db_test'
 .\mvnw.cmd spring-boot:run
 ```
 
-Check for zero skipped tests before starting each app. Each database suite requires its test switch above. Flyway migrates each schema and Hibernate validates it. AuthService V2 marks earlier registrations PENDING and preserves account IDs. No manual change to the accounts table is needed. USER_SERVICE_URL defaults to http://127.0.0.1:8083 in AuthService. AUTH_SERVICE_URL defaults to http://127.0.0.1:8081 in UserService. Use trusted local addresses only.
+Each database suite requires its test switch above. Flyway migrates each schema and Hibernate validates it. No changes to the accounts table or signing keys are needed for discovery. Service names replace the previous direct URL settings.
 
 Use the [Postman requests](docs/API_CONTRACTS.md#authservice-in-phase-31) to register and log in, then [read and edit the profile](docs/API_CONTRACTS.md#userservice-in-phase-32). Compare IDs using separate Workbench queries:
 
@@ -100,7 +117,7 @@ In MySQL Workbench, connect as `root` to `localhost:3306`. Open and execute [db/
 
 ### Build and launch
 
-Use PowerShell from the repository root. Skip the password line if DB_PASSWORD is already set. Run the last command after all nine tests pass with zero skipped. Press Ctrl+C to stop the service.
+Use PowerShell from the repository root. Skip the password line if DB_PASSWORD is already set. Check for zero skipped tests. Use the last command only for manual CRUD testing. Press Ctrl+C to stop the service.
 
 ```powershell
 Set-Location backend/vehicle-service

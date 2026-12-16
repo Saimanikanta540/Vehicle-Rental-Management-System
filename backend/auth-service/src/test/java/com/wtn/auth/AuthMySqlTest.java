@@ -23,7 +23,7 @@ import static org.mockito.Mockito.*;
 
 @EnabledIfEnvironmentVariable(named = "AUTH_TEST_DB", matches = "auth_db_test")
 @SpringBootTest(properties = {"spring.datasource.url=jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/auth_db_test",
-    "services.internal-key=${random.uuid}"})
+    "eureka.client.enabled=false", "services.internal-key=${random.uuid}"})
 @Transactional
 class AuthMySqlTest {
     @TestBean(methodName = "com.wtn.auth.AuthServiceTest#testKey") RSAKey signingKey;

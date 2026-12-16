@@ -6,6 +6,7 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cloud.client.loadbalancer.LoadBalancerInterceptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -19,13 +20,15 @@ public class ProfileService {
     private final ProfileRepository profiles;
     private final RestClient auth;
 
-    public ProfileService(ProfileRepository profiles, @Value("${services.auth-url}") String url,
+    public ProfileService(ProfileRepository profiles, LoadBalancerInterceptor loadBalancer,
                           @Value("${services.internal-key}") String key) {
         this.profiles = profiles;
         var factory = new JdkClientHttpRequestFactory(
             HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
         factory.setReadTimeout(Duration.ofSeconds(3));
-        auth = RestClient.builder().baseUrl(url).requestFactory(factory)
+        // Only this business client uses discovery. Eureka contacts its registry directly.
+        auth = RestClient.builder().baseUrl("http://auth-service").requestFactory(factory)
+            .requestInterceptor(loadBalancer)
             .defaultHeader("X-Profile-Key", key).build();
     }
 
@@ -71,7 +74,7 @@ public class ProfileService {
             return auth.get().uri("/internal/accounts/{id}/access", id).retrieve().body(Access.class);
         } catch (HttpClientErrorException.NotFound missing) {
             return null;
-        } catch (RestClientException unavailable) {
+        } catch (IllegalStateException | RestClientException unavailable) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Cannot verify account access");
         }
     }

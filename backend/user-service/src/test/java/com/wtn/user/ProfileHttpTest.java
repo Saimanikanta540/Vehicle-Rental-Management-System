@@ -1,5 +1,10 @@
 package com.wtn.user;
 
+import org.awaitility.Awaitility;
+import org.springframework.cloud.client.discovery.DiscoveryClient;
+import org.springframework.core.env.Environment;
+import java.time.Duration;
+
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;
@@ -20,6 +25,8 @@ import java.util.*;
 import org.junit.jupiter.api.*;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cloud.client.discovery.simple.SimpleDiscoveryProperties;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
@@ -28,9 +35,24 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties =
-    "spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+    "eureka.client.enabled=${test.eureka:false}",
+    "spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration"})
 class ProfileHttpTest {
+    @Test
+    void registrationSettings(@Autowired Environment env, @Autowired DiscoveryClient discovery,
+                              @LocalServerPort int localPort) {
+        String name = "user-service";
+        assertEquals(name, env.getProperty("spring.application.name"));
+        assertEquals("127.0.0.1", env.getProperty("eureka.instance.hostname"));
+        // The optional live check targets only a separate test registry.
+        if (env.getProperty("eureka.client.enabled", Boolean.class, false)) {
+            Awaitility.await().atMost(Duration.ofSeconds(60)).until(() ->
+                discovery.getInstances(name).stream().anyMatch(instance ->
+                    instance.getPort() == localPort && instance.getHost().equals("127.0.0.1")));
+        }
+    }
+
     private static final String key = UUID.randomUUID().toString();
     private static final String UPDATE = """
         {"name":"Ravi Kumar","phone":"1234567890","version":0}
@@ -41,6 +63,7 @@ class ProfileHttpTest {
     private static volatile String access;
     private final HttpClient client = HttpClient.newHttpClient();
     @MockitoBean ProfileRepository profiles;
+    @Autowired SimpleDiscoveryProperties discovery;
     @TestBean RSAPublicKey verificationKey;
     @LocalServerPort int port;
 
@@ -62,7 +85,8 @@ class ProfileHttpTest {
             }
         });
         auth.start();
-        registry.add("services.auth-url", () -> "http://127.0.0.1:" + auth.getAddress().getPort());
+        registry.add("spring.cloud.discovery.client.simple.instances.auth-service[0].uri",
+            () -> "http://127.0.0.1:" + auth.getAddress().getPort());
         registry.add("services.internal-key", () -> key);
     }
 
@@ -179,6 +203,19 @@ class ProfileHttpTest {
         var pending = request("/api/users/7", null, jwt, null);
         assertEquals(202, pending.statusCode());
         assertEquals("60", pending.headers().firstValue("Retry-After").orElseThrow());
+    }
+
+    @Test
+    void missingAuthInstanceFailsClosed() throws Exception {
+        var instances = discovery.getInstances();
+        var authInstances = instances.remove("auth-service");
+        assertNotNull(authInstances);
+        try {
+            assertEquals(503, request("/api/users/7", UPDATE, token("CUSTOMER"), null).statusCode());
+            verifyNoInteractions(profiles);
+        } finally {
+            instances.put("auth-service", authInstances);
+        }
     }
 
     @Test

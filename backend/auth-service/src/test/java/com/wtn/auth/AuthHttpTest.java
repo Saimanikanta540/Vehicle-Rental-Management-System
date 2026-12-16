@@ -1,5 +1,10 @@
 package com.wtn.auth;
 
+import org.awaitility.Awaitility;
+import org.springframework.cloud.client.discovery.DiscoveryClient;
+import org.springframework.core.env.Environment;
+import java.time.Duration;
+
 import com.wtn.auth.entity.*;
 import com.wtn.auth.repository.AccountRepository;
 import com.sun.net.httpserver.HttpServer;
@@ -19,6 +24,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.cloud.client.discovery.simple.SimpleDiscoveryProperties;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.beans.factory.annotation.Value;
@@ -28,15 +34,31 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties =
-    "spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+    "eureka.client.enabled=${test.eureka:false}",
+    "spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration"})
 class AuthHttpTest {
+    @Test
+    void registrationSettings(@Autowired Environment env, @Autowired DiscoveryClient discovery,
+                              @LocalServerPort int localPort) {
+        String name = "auth-service";
+        assertEquals(name, env.getProperty("spring.application.name"));
+        assertEquals("127.0.0.1", env.getProperty("eureka.instance.hostname"));
+        // The optional live check targets only a separate test registry.
+        if (env.getProperty("eureka.client.enabled", Boolean.class, false)) {
+            Awaitility.await().atMost(Duration.ofSeconds(60)).until(() ->
+                discovery.getInstances(name).stream().anyMatch(instance ->
+                    instance.getPort() == localPort && instance.getHost().equals("127.0.0.1")));
+        }
+    }
+
     @TempDir static Path directory;
     private static HttpServer users;
     private static volatile int userStatus;
     private static volatile String received;
     private static final String internalKey = UUID.randomUUID().toString();
     @Autowired ProfileProvisioning profiles;
+    @Autowired SimpleDiscoveryProperties discovery;
     @Value("${auth.keystore-password}") char[] keystorePassword;
 
     @DynamicPropertySource
@@ -62,7 +84,8 @@ class AuthHttpTest {
         });
         users.start();
         registry.add("services.internal-key", () -> internalKey);
-        registry.add("services.user-url", () -> "http://127.0.0.1:" + users.getAddress().getPort());
+        registry.add("spring.cloud.discovery.client.simple.instances.user-service[0].uri",
+            () -> "http://127.0.0.1:" + users.getAddress().getPort());
     }
 
     @AfterAll
@@ -129,6 +152,26 @@ class AuthHttpTest {
         var order = inOrder(accounts);
         order.verify(accounts).saveAndFlush(any());
         order.verify(accounts).markProfileCreated(7L);
+    }
+
+    @Test
+    void missingUserInstanceKeepsRegistrationPendingUntilDiscoveryRecovers() throws Exception {
+        Account saved = savedAccount();
+        var instances = discovery.getInstances();
+        var userInstances = instances.remove("user-service");
+        assertNotNull(userInstances);
+        userStatus = 204;
+        try {
+            var response = post("register", registration, UUID.randomUUID().toString(), null);
+            assertEquals(201, response.statusCode(), response.body());
+            assertEquals("PENDING", json.readTree(response.body()).get("profileStatus").asString());
+            verify(accounts, never()).markProfileCreated(anyLong());
+        } finally {
+            instances.put("user-service", userInstances);
+        }
+        when(accounts.findByProfileStatusOrderByUserId("PENDING")).thenReturn(List.of(saved));
+        profiles.retryPending();
+        verify(accounts).markProfileCreated(7L);
     }
 
     @Test

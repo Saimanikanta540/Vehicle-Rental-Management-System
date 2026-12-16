@@ -32,6 +32,8 @@ Each row states a classroom default and its implementation gate. Unspecified cap
 
 ## Review priorities
 
+Phase 3.3 follows pp. 22–24 of the project brief. The owner selected the name eureka-server and Spring Cloud 2025.1.5. Keep Eureka on loopback in the classroom. Use service names with the existing RestClient and Spring Cloud LoadBalancer for profile communication. Registry URLs may be overridden for trusted local environments. Never advertise secrets or expose this unauthenticated registry on a shared network.
+
 Phase 3.2 implements the profile requirement on pp. 18–19 using the owner's requested synchronous REST integration. Account creation commits first. A durable pending state and idempotent retry replace the proposed account event. Customer and admin profile routes check live AuthService permissions. The local deployment uses an encrypted persistent keystore, exported public certificate and a separate service credential on loopback. These choices leave the PDF's booking and payment Kafka requirements unchanged.
 
 Q1 affects stored data, Q3–Q5 affect customer commitments and money, and Q7 affects physical availability. Record changes with date, rationale, affected contracts and regression cases.

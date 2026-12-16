@@ -21,7 +21,13 @@ flowchart LR
  P -->|payable snapshot| B
 ```
 
-Use independent roots auth-service, vehicle-service, user-service, booking-service, payment-service and notification-service. Each registers under its application name with discovery-server at http://localhost:8761/eureka/. Disable self-registration and registry fetch on the standalone server. api-gateway uses Eureka Client and LoadBalancer with explicit collection and subtree routes under /api for auth, vehicles, users, bookings, payments and notifications respectively, preserving paths to lb://AUTH-SERVICE etc. No automatic exposure of registered apps. Infrastructure apps have no rental tables. MySQL and Kafka are external runtimes.
+Phase 3.3 runs the standalone eureka-server on 127.0.0.1:8761 with the default dashboard at / and the registry at /eureka/. Self-registration and registry fetching are disabled on the server. There is no database, token handling or business logic in this application.
+
+AuthService, UserService and VehicleService automatically register using spring.application.name and advertise loopback addresses. EUREKA_SERVER_URL overrides http://localhost:8761/eureka/ in each client. Clients fetch the registry every five seconds. Eureka also caches registrations server-side, so a process change need not be visible immediately.
+
+AuthService calls http://user-service/internal/profiles/{id}. UserService calls http://auth-service/internal/accounts/{id}/access. Spring Cloud LoadBalancer resolves these names through Eureka using an interceptor attached only to each business RestClient. The registry connection uses a direct client. Existing timeouts and the X-Profile-Key header remain in effect. The LoadBalancer cache is disabled because Eureka already caches discoveries. An unavailable peer leaves a registration PENDING or returns 503 for account access checks.
+
+The diagram also shows future services. Gateway routing, Booking, Payment, Notification, Kafka and React remain planned. A future gateway will route by explicit service name without automatically publishing internal endpoints.
 
 Auth owns credentials and roles, User owns personal details, Vehicle owns fleet and pricing, Booking owns allocation, rental history and handovers, Payment owns financial truth and invoices, Notification owns inbox delivery. Admin screens compose calls across owners. Internal REST uses discovery, bounded timeouts and authenticated service identities. Fail closed on unavailable allocation or price checks. Retry reads with a bound and jitter, replay writes only with the original key. Never wait on another service inside a database transaction.
 
@@ -68,7 +74,7 @@ Show loading, empty, validation, conflict and retry states. Preserve submitted k
 
 | Component | Proposed baseline |
 |---|---|
-|Backend|JDK 21, Maven 3.9.11 via per-app Wrapper, com.wtn, JAR. Spring Boot parent 4.1.2 with spring-cloud-dependencies 2025.1.4 per [release pairing](https://spring.io/blog/2026/10/23/spring-cloud-2025-1-4-has-been-released/) and [Java/Maven requirements](https://docs.spring.io/spring-boot/4.1/system-requirements.html).|
+|Backend|JDK 21, Maven 3.9.11 via per-app Wrapper, com.wtn, JAR. All four applications use Spring Boot parent 4.1.2 with spring-cloud-dependencies 2025.1.5 per the [Cloud release announcement](https://spring.io/blog/2026/11/20/spring-cloud-2025-1-5-has-been-released/) and [Java/Maven requirements](https://docs.spring.io/spring-boot/4.1/system-requirements.html). Spring Cloud compatibility verification stays enabled.|
 |Managed libraries|Use Boot dependency management for MVC, validation, Actuator, JPA, MySQL Connector/J, Flyway with MySQL module, Security resource server and JOSE, Spring Kafka, JUnit and Mockito. Cloud BOM owns Eureka server/client, LoadBalancer and Gateway Server WebFlux. Keep MVC and JPA out of gateway. Maintain [REST contracts](API_CONTRACTS.md) and use Postman for manual testing.|
 |Data|Use the existing MySQL 8.0.40 InnoDB server at localhost:3306 with private schemas for each business service and its integration tests. Apache Kafka 4.2.x KRaft is planned for messaging.|
 |UI|Node 24 LTS with bundled npm, [Vite 8](https://vite.dev/blog/announcing-vite8), React and React DOM 19.2.x, react-router-dom 7.x and Axios 1.x. Commit exact tested npm lockfile.|
