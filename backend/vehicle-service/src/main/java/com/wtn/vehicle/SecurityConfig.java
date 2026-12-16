@@ -1,6 +1,9 @@
 package com.wtn.vehicle;
 
 import com.nimbusds.jose.jwk.RSAKey;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import org.springframework.security.authorization.AuthorizationDecision;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.cert.CertificateFactory;
@@ -67,7 +70,8 @@ class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain security(HttpSecurity http, Environment env) throws Exception {
+    SecurityFilterChain security(HttpSecurity http, Environment env,
+                                 @Value("${services.internal-key}") String secret) throws Exception {
         http.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .csrf(csrf -> csrf.ignoringRequestMatchers("/api/vehicles", "/api/vehicles/**"));
 
@@ -90,6 +94,12 @@ class SecurityConfig {
 
         return http.authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+                .requestMatchers(HttpMethod.GET, "/internal/vehicles/*", "/internal/changes/*")
+                .access((authentication, context) -> {
+                    String supplied = context.getRequest().getHeader("X-Profile-Key");
+                    return new AuthorizationDecision(!secret.isBlank() && secret.length() >= 32 && supplied != null
+                        && MessageDigest.isEqual(secret.getBytes(StandardCharsets.UTF_8), supplied.getBytes(StandardCharsets.UTF_8)));
+                })
                 .requestMatchers(HttpMethod.GET, "/api/vehicles", "/api/vehicles/*").hasAnyRole("CUSTOMER", "STAFF", "ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/vehicles").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/api/vehicles/*/status").hasAnyRole("STAFF", "ADMIN")

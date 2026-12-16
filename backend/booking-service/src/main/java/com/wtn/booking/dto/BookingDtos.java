@@ -1,0 +1,33 @@
+package com.wtn.booking.dto;
+
+import com.wtn.booking.entity.Booking.Status;
+import jakarta.validation.constraints.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.*;
+
+public final class BookingDtos {
+    private BookingDtos() {}
+
+    public record Window(@Positive long vehicleId, @NotNull LocalDate pickupDate, @NotNull LocalDate returnDate) {}
+    public record Create(@Positive long vehicleId, @NotNull LocalDate pickupDate, @NotNull LocalDate returnDate,
+                         @NotNull @Positive @Digits(integer=8, fraction=2) BigDecimal expectedDailyRate,
+                         @NotBlank String currency) {
+        public Window window() { return new Window(vehicleId, pickupDate, returnDate); }
+    }
+    public record Cancel(@NotBlank @Size(max=80) String reason) {}
+    public record Quote(String vehicleId, LocalDate pickupDate, LocalDate returnDate, int days,
+                        String dailyRate, String currency, String totalAmount) {}
+    public record View(String bookingId, String customerId, String vehicleId, LocalDate pickupDate,
+                       LocalDate returnDate, int days, String dailyRate, String currency, String totalAmount,
+                       Status bookingStatus, Instant expiresAt, long version) {}
+    public record Results(List<View> items, int page, int size, long total) {}
+
+    public record Availability(@NotEmpty @Size(max=500) List<@NotNull @Positive Long> vehicleIds,
+                               @NotNull LocalDate pickupDate, @NotNull LocalDate returnDate) {}
+    public record Freeze(@NotNull UUID operationId, @NotNull @PositiveOrZero Long expectedVersion,
+                         @NotNull Boolean blocked) {}
+    public record Finish(@NotNull UUID token, @NotNull Boolean committed,
+                         @NotNull @PositiveOrZero Long resultingVersion, @NotNull Boolean blocked) {}
+    public record Gate(UUID token, String state) {}
+}

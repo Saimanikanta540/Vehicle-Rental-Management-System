@@ -13,6 +13,12 @@ The owner accepted the Phase 1 baseline and Q1–Q10 defaults for the classroom 
 |D5|pp. 11–18,22–24,29–31|Build Vehicle first locally under test security. Complete search after Booking. Preserve /api paths, use gateway for the integrated UI, paginate list responses and keep tokens in memory.|
 |D6|pp. 5–6,12,27,36 and user request|React with Vite, Java 21 and per-app Maven Wrapper. No global Maven, shared parent checkout requirement or automatic push.|
 
+## Phase 4 scope and assumptions
+
+The owner requested booking and availability through the existing contracts (pp. 10–11, 19–20, 32–33). Dated vehicle search and detail supply public availability. There is no additional public booking availability URL. Q3 and Q4 apply to unpaid holds. The Phase 4 request explicitly defers confirmations, paid cancellations, refunds and messaging. The Phase 1 event plan still defines Phase 5 behavior. No synthetic payment events are used.
+
+A retrieved PENDING profile is insufficient to reserve. Return 409 until profile creation succeeds. For matching idempotency keys a concurrent writer waits for the first transaction, then returns the stored response. A changed payload conflicts. Quote is read-only. Fleet coordination uses the operation UUID as its unique freeze token.
+
 ## Phase 3.4 local port override
 
 The project owner selected port 8540 for the gateway to avoid a conflict with Jenkins. Use this base port for the gateway integration described on pp. 22–24 and 29–31. Existing service ports stay unchanged.

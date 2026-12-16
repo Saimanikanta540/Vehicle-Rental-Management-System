@@ -1,6 +1,6 @@
 # Incremental delivery plan
 
-**Phase 3.4 is complete and locally verified on port 8540.** Jenkins remains on port 8080. Phase 4 has not started.
+**Phase 4 is complete and locally verified.** The gateway stays on 8540 and Jenkins on 8080. Phase 5 has not started.
 
 | Phase | Work | Exit evidence |
 |---|---|---|
@@ -10,10 +10,29 @@
 |3.2 UserService and Auth integration · Complete|Synchronous REST provisioning, pending retries, persistent RSA signing, ownership and live role checks.|The project owner verified the integrated services and reported all 25 tests passing.|
 |3.3 Eureka and service discovery · Complete|Local eureka-server, client registration and name-based Auth/User REST calls.|All 40 tests passed. The project owner verified discovery and profile recovery locally.|
 |3.4 API Gateway · Complete|WebFlux gateway, explicit discovery routes, CORS and JWT role checks at gateway and VehicleService.|The owner reported 53/53 tests passing and all locally performed Postman checks passing. See the evidence below.|
-|4 Booking and search|Resolve Q3/Q4. Build Booking, integrate fleet gate and availability, quote, create, history, cancellation and expiry. Test with fixture events.|Adjacent dates succeed. Race admits one conflicting request. Rate changes require consent. Expiry releases capacity and replay never reopens a terminal booking.|
+|4 Booking and search · Complete|BookingService 8084, availability, fleet gates, quotes, holds, history, cancellation and expiry.|All 44 tests passed. The owner verified the booking lifecycle through the gateway and checked MySQL records.|
 |5 Payments and notifications|Resolve Q5/Q6. Build Payment then Notification. Integrate simulator, invoice, outbox, consumers, retries, reconciliation and refunds.|Success confirms exactly once. Failed or expired holds release. Late charges reverse once. Broker restart recovers notices. Six business apps register and all gateway routes pass.|
 |6 Operations and React|Resolve Q7/Q8. Add staff lifecycle, admin reports and feedback. Create UI with Vite, Router, Axios, auth context and role screens.|Browser completes customer, admin and staff journeys through gateway. Returned rental appears in history with feedback. Invoice and notices visible. UI tests and production build pass.|
 |7 System verification and submission|Resolve Q9 for demo. Run full test matrix, fresh installation, failure drills and demonstration. Package evidence.|All twelve PDF cases pass with linked artifacts. Eight wrappers verify independently. No secrets in deliverables. Reproduce demo from clean checkout and review all fifteen submission items.|
+
+## Phase 4 verification
+
+The available Maven Surefire reports match the owner's final results for all three applications. All 44 tests passed with zero failures, errors or skips. The earlier run skipped 16 database tests because credentials and test schema variables were unavailable. All 16 now have passing reports.
+
+| Application | Passed | Skipped |
+|---|---:|---:|
+| BookingService | 19 | 0 |
+| VehicleService | 13 | 0 |
+| API Gateway | 12 | 0 |
+| Total | 44 | 0 |
+
+The owner verified BookingService registration with Eureka, routing through port 8540, customer authentication, rejection of admin booking requests and unavailable vehicles, quotation and pricing, PENDING_PAYMENT creation, persistent idempotency, overlap rejection, adjacent rentals, retrieval, customer history, cancellation, automatic expiry and MySQL records.
+
+The MySQL tests confirmed one winner for conflicting requests on an empty vehicle, one booking for concurrent duplicate keys and safe cancellation versus expiry. The fleet gate test rejected allocation during a freeze, stale vehicle versions and maintenance that would displace a hold. It used simulated VehicleService responses.
+
+**Unverified scenarios** include contention across separate BookingService JVMs, live maintenance or rate edits racing reservation creation, a crash during a freeze, a lost finish response and recovery after a service restart. These remain [follow-up checks](TESTING_STRATEGY.md#phase-4-booking-checks). The [security limitations](SECURITY_DESIGN.md#phase-4-booking-security) and [fleet coordination limits](ARCHITECTURE.md#phase-4-boundaries) still apply.
+
+The Phase 4 request defers payment and Kafka. The earlier fixture-event milestone is deferred with them. Phase 5 must add payment identity, authenticated payable lookup, verified settlement, refunds, outbox and inbox records, Kafka and notifications. Until then no path confirms a reservation.
 
 ## Phase 3.4 verification
 
@@ -79,7 +98,7 @@ From backend/vehicle-service run db/setup.sql as administrator, grant the classr
 - Started `java -jar target/vehicle-service-0.0.1-SNAPSHOT.jar --spring.profiles.active=local` on 127.0.0.1:8082. An isolated MySQL 8.0.40 process on 3308 hosted vehicle_db and vehicle_db_test. Flyway V1 and Hibernate validation succeeded. MySQL 8.4 remains untested.
 - Health reported UP. Replayed the eight [collection](../backend/vehicle-service/postman/VehicleService.postman_collection.json) requests via an HTTP harness, without running the Postman GUI. Create 201, duplicate 409, search/read/update/status 200, retirement 204 and retired detail 200. MySQL CLI confirmed version 3 and retirement timestamp.
 - No service credentials were supplied for the existing MySQL instance. The temporary instance is separate. The Unix wrapper reported Maven 3.9.11 under Git Bash on Windows. Native Linux was not tested.
-- Phase 3.4 adds JWT checks, actor-specific request keys and role restrictions. Audit records remain planned. BookingService will own date conflicts, fleet freezes and change recovery. Fleet coordination and last-return tables are reserved for future integration. No event processing exists yet.
+- Phase 3.4 adds JWT checks, actor-specific request keys and role restrictions. Audit records remain planned. Phase 4 adds date conflicts, fleet freezes and change recovery. Last returns remain future work. No event processing exists yet.
 
 ## Local demonstration topology
 

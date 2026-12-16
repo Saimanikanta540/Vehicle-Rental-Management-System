@@ -1,5 +1,11 @@
 # Authentication and authorization
 
+## Phase 4 booking security
+
+BookingService applies the same RS256 certificate, kid, issuer, audience, lifetime and role checks as UserService. Quote and creation require CUSTOMER and validate the authenticated profile through UserService, which checks AuthService. BookingService derives the actor from sub and rejects extra write fields. History checks the path ID against the JWT. Foreign customer detail and cancellation are concealed with 404. Staff can view the operations list and individual bookings. Admins can also view customer histories and cancel live pending holds. Reads and cancellations trust JWT claims until expiry.
+
+BookingService and VehicleService reuse the existing PROFILE_SERVICE_KEY on private calls. The key must match across all four business services and be at least 32 characters. The bearer token goes only to the customer profile API. Never put the shared key in Postman, Eureka or browser code. The gateway strips X-Profile-Key and denies internal paths. A shared classroom key cannot distinguish individual callers. Keep the services on loopback and isolate the unsecured vehicle profile from integrated fleet data.
+
 ## Phase 3.4 gateway and fleet security
 
 Gateway and VehicleService independently verify AuthService RS256 signatures with the existing public certificate. Both require the same key ID, issuer, audience, subject, timestamps, token ID and role checks as UserService. Vehicle browsing requires a bearer token. Staff can change operational status, and only admins can create, edit or retire inventory. Vehicle creation and status retries use the verified subject as the request key owner.

@@ -1,0 +1,222 @@
+package com.wtn.booking;
+
+import com.sun.net.httpserver.HttpServer;
+import com.wtn.booking.entity.Booking;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.test.util.ReflectionTestUtils;
+import com.wtn.booking.repository.BookingRepository;
+import com.wtn.booking.service.FleetGates;
+import java.net.*;
+import java.net.http.*;
+import java.time.*;
+import java.util.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.cloud.client.discovery.simple.SimpleDiscoveryProperties;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jwt.*;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionTemplate;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+    "eureka.client.enabled=false",
+    "spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration"})
+class BookingHttpTest {
+    private static final String KEY = UUID.randomUUID().toString();
+    private static final LocalDate START = LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(2);
+    static HttpServer peer;
+    @LocalServerPort int port;
+    @Autowired SimpleDiscoveryProperties discovery;
+    @MockitoBean JwtDecoder decoder;
+    @MockitoBean BookingRepository bookings;
+    @MockitoBean JdbcTemplate jdbc;
+    @MockitoBean TransactionTemplate tx;
+    @MockitoBean FleetGates gates;
+    final HttpClient client = HttpClient.newHttpClient();
+
+    @DynamicPropertySource
+    static void settings(DynamicPropertyRegistry registry) throws Exception {
+        registry.add("services.internal-key", () -> KEY);
+        peer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        peer.createContext("/api/users/", exchange -> {
+            try (exchange) {
+                boolean ok = "Bearer customer".equals(exchange.getRequestHeaders().getFirst("Authorization"));
+                var body = "{\"userId\":\"7\",\"version\":1}".getBytes();
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(ok ? 200 : 401, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        peer.createContext("/internal/vehicles/", exchange -> {
+            try (exchange) {
+                String id = exchange.getRequestURI().getPath().substring("/internal/vehicles/".length());
+                String status = switch (id) {
+                    case "2" -> "MAINTENANCE";
+                    case "3" -> "RETIRED";
+                    default -> "AVAILABLE";
+                };
+                var body = """
+                    {"vehicleId":"%s","pricePerDay":"2500.00","currency":"INR","availabilityStatus":"%s",
+                     "vehicleName":"Creta","version":2}
+                    """.formatted(id, status).getBytes();
+                boolean ok = KEY.equals(exchange.getRequestHeaders().getFirst("X-Profile-Key"));
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(!ok ? 403 : id.equals("4") ? 404 : 200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        peer.start();
+        for (String service : List.of("vehicle", "user")) {
+            registry.add("spring.cloud.discovery.client.simple.instances." + service + "-service[0].uri",
+                () -> "http://127.0.0.1:" + peer.getAddress().getPort());
+        }
+    }
+
+    @AfterAll static void close() { peer.stop(0); }
+
+    @BeforeEach
+    void tokens() {
+        for (String role : List.of("CUSTOMER", "ADMIN", "STAFF")) {
+            String value = role.toLowerCase(Locale.ROOT);
+            when(decoder.decode(value)).thenReturn(Jwt.withTokenValue(value).header("alg","RS256")
+                .issuer("auth-service").audience(List.of("vehicle-rental")).subject("7").claim("role", role).build());
+        }
+        when(decoder.decode("bad")).thenThrow(new BadJwtException("Invalid"));
+    }
+
+    String window(long vehicle, LocalDate start, LocalDate end) {
+        return """
+            {"vehicleId":"%d","pickupDate":"%s","returnDate":"%s"}
+            """.formatted(vehicle, start, end).strip();
+    }
+
+    HttpResponse<String> post(String path, String token, String body) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+            .header("Idempotency-Key", UUID.randomUUID().toString()).header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body));
+        if (token != null) request.header("Authorization", "Bearer " + token);
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    int quote(long vehicle, LocalDate start, LocalDate end) throws Exception {
+        return post("/api/bookings/quote", "customer", window(vehicle, start, end)).statusCode();
+    }
+
+    @Test void createUsesCustomerAndPriceSnapshot() throws Exception {
+        var now = LocalDateTime.of(2026, 1, 1, 10, 0);
+        when(bookings.now()).thenReturn(now);
+        when(tx.execute(any())).thenAnswer(call -> {
+            TransactionCallback<?> action = call.getArgument(0);
+            return action.doInTransaction(null);
+        });
+        when(bookings.saveAndFlush(any(Booking.class))).thenAnswer(call -> {
+            Booking booking = call.getArgument(0);
+            ReflectionTestUtils.setField(booking, "bookingId", 42L);
+            return booking;
+        });
+        String body = window(1, START, START.plusDays(3))
+            .replace("}", ",\"expectedDailyRate\":\"2500.00\",\"currency\":\"INR\"}");
+        var result = post("/api/bookings", "customer", body);
+        assertEquals(201, result.statusCode());
+        assertEquals("/api/bookings/42", result.headers().firstValue("Location").orElseThrow());
+        assertTrue(result.body().contains("\"customerId\":\"7\""));
+        assertTrue(result.body().contains("\"totalAmount\":\"7500.00\""));
+        assertTrue(result.body().contains("\"bookingStatus\":\"PENDING_PAYMENT\""));
+        assertTrue(result.body().contains("2026-01-01T10:15:00Z"));
+        verify(bookings).conflicts(List.of(1L), START, START.plusDays(3));
+    }
+
+    @Test void rejectsOverlapBeforeInsert() throws Exception {
+        when(tx.execute(any())).thenAnswer(call -> {
+            TransactionCallback<?> action = call.getArgument(0);
+            return action.doInTransaction(null);
+        });
+        when(bookings.conflicts(List.of(1L), START, START.plusDays(3))).thenReturn(List.of(1L));
+        String body = window(1, START, START.plusDays(3))
+            .replace("}", ",\"expectedDailyRate\":\"2500.00\",\"currency\":\"INR\"}");
+        assertEquals(409, post("/api/bookings", "customer", body).statusCode());
+        verify(bookings, never()).saveAndFlush(any());
+    }
+
+    @Test void internalAvailabilityRequiresServiceKey() throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/internal/availability"))
+            .header("Content-Type", "application/json").header("X-Profile-Key", KEY)
+            .POST(HttpRequest.BodyPublishers.ofString(window(1, START, START.plusDays(1))
+                .replace("\"vehicleId\":\"1\"", "\"vehicleIds\":[1]")));
+        assertEquals(200, client.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode());
+        var denied = request.setHeader("X-Profile-Key", "wrong").build();
+        assertTrue(Set.of(401,403).contains(client.send(denied, HttpResponse.BodyHandlers.discarding()).statusCode()));
+    }
+
+    @Test void foreignCustomerIsDenied() throws Exception {
+        var booking = mock(Booking.class);
+        when(booking.customerId()).thenReturn(8L);
+        when(bookings.findById(42L)).thenReturn(Optional.of(booking));
+        String base = "http://127.0.0.1:" + port + "/api/bookings/";
+        var get = HttpRequest.newBuilder(URI.create(base + "42")).header("Authorization", "Bearer customer");
+        var discard = HttpResponse.BodyHandlers.discarding();
+        assertEquals(404, client.send(get.build(), discard).statusCode());
+        assertEquals(403, client.send(get.uri(URI.create(base + "customer/8")).build(), discard).statusCode());
+        var cancel = get.uri(URI.create(base + "42/cancel")).header("Idempotency-Key", UUID.randomUUID().toString())
+            .header("Content-Type", "application/json").PUT(HttpRequest.BodyPublishers.ofString("{\"reason\":\"change\"}"));
+        assertEquals(404, client.send(cancel.build(), discard).statusCode());
+    }
+
+    @Test void threeDayServerQuote() throws Exception {
+        var result = post("/api/bookings/quote", "customer", window(1, START, START.plusDays(3)));
+        assertEquals(200, result.statusCode());
+        assertTrue(result.body().contains("\"days\":3"));
+        assertTrue(result.body().contains("\"totalAmount\":\"7500.00\""));
+    }
+
+    @Test void rejectsInvalidIntervals() throws Exception {
+        assertEquals(422, quote(1, START, START));
+        assertEquals(422, quote(1, START, START.minusDays(1)));
+        assertEquals(422, quote(1, START.minusDays(5), START));
+    }
+
+    @Test void rejectsUnavailableAndMissingVehicles() throws Exception {
+        assertEquals(409, quote(2, START, START.plusDays(1)));
+        assertEquals(409, quote(3, START, START.plusDays(1)));
+        assertEquals(404, quote(4, START, START.plusDays(1)));
+    }
+
+    @Test void enforcesJwtRoleAndPrivateEndpoint() throws Exception {
+        String body = window(1, START, START.plusDays(1));
+        for (String token : new String[]{null, "bad", "staff", "admin"}) {
+            assertEquals(token == null || token.equals("bad") ? 401 : 403,
+                post("/api/bookings/quote", token, body).statusCode());
+        }
+        assertEquals(403, post("/internal/availability", "customer", "{}").statusCode());
+    }
+
+    @Test void rejectsChangedRateAndClientAssignedFields() throws Exception {
+        String body = window(1, START, START.plusDays(2)).replace("}", ",\"expectedDailyRate\":\"10.00\",\"currency\":\"INR\"}");
+        assertEquals(409, post("/api/bookings", "customer", body).statusCode());
+        for (String field : List.of("customerId","role","totalAmount","bookingStatus")) {
+            var poisoned = body.replace("}", ",\"" + field + "\":\"9\"}");
+            assertEquals(400, post("/api/bookings", "customer", poisoned).statusCode());
+        }
+        verifyNoInteractions(tx);
+    }
+
+    @Test void unavailableDependenciesFailClosed() throws Exception {
+        for (String service : List.of("user-service", "vehicle-service")) {
+            var saved = discovery.getInstances().remove(service);
+            try {
+                String body = window(1, START, START.plusDays(2))
+                    .replace("}", ",\"expectedDailyRate\":\"2500.00\",\"currency\":\"INR\"}");
+                assertEquals(503, post("/api/bookings", "customer", body).statusCode());
+                verifyNoInteractions(tx);
+            } finally {
+                discovery.getInstances().put(service, saved);
+            }
+        }
+    }
+}

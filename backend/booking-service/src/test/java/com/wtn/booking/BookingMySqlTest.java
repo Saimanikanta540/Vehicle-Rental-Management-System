@@ -1,0 +1,211 @@
+package com.wtn.booking;
+
+import com.wtn.booking.dto.BookingDtos.*;
+import com.wtn.booking.entity.Booking.Status;
+import com.wtn.booking.exception.ApiFailure;
+import com.wtn.booking.service.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.*;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+@EnabledIfEnvironmentVariable(named="BOOKING_TEST_DB", matches="booking_db_test")
+@SpringBootTest(properties = {"eureka.client.enabled=false", "booking.hold-minutes=15",
+    "spring.datasource.url=jdbc:mysql://localhost:3306/booking_db_test"})
+class BookingMySqlTest {
+    @Autowired BookingService service;
+    @Autowired FleetGates gates;
+    @Autowired JdbcTemplate jdbc;
+    @MockitoBean RentalClient client;
+    @MockitoBean JwtDecoder decoder;
+    final long vehicle = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+    final LocalDate start = LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(5);
+    final long customer = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+    final Jwt owner = token(customer);
+
+    @DynamicPropertySource
+    static void settings(DynamicPropertyRegistry registry) {
+        String key = UUID.randomUUID().toString();
+        registry.add("services.internal-key", () -> key);
+    }
+
+    Jwt token(long id) {
+        return Jwt.withTokenValue("customer").header("alg","RS256").subject(Long.toString(id))
+            .claim("role","CUSTOMER").build();
+    }
+
+    void authenticate(Jwt jwt) {
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt,
+            List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER"))));
+    }
+
+    @BeforeEach void setup() {
+        authenticate(owner);
+        when(client.vehicle(vehicle)).thenReturn(new RentalClient.Vehicle(Long.toString(vehicle),
+            new BigDecimal("2500.00"), "INR", "AVAILABLE", 2L));
+    }
+
+    @AfterEach void clear() { SecurityContextHolder.clearContext(); }
+
+    Create input(int first, int last) {
+        return new Create(vehicle, start.plusDays(first), start.plusDays(last), new BigDecimal("2500.00"), "INR");
+    }
+
+    View create(int first, int last) {
+        return service.create(owner, UUID.randomUUID(), input(first, last));
+    }
+
+    boolean free() {
+        return service.unavailable(new Availability(List.of(vehicle), start, start.plusDays(3))).isEmpty();
+    }
+
+    void conflict(Runnable action) {
+        assertEquals(409, assertThrows(ApiFailure.class, action::run).status);
+    }
+
+    @Test void createSnapshotRetrieveHistoryAndReplay() {
+        var key = UUID.randomUUID();
+        var view = service.create(owner, key, input(0,3));
+        assertEquals(Status.PENDING_PAYMENT, view.bookingStatus());
+        assertEquals(3, view.days());
+        assertEquals("7500.00", view.totalAmount());
+        assertEquals("2500.00", view.dailyRate());
+        assertEquals("INR", view.currency());
+        assertEquals(owner.getSubject(), view.customerId());
+        assertEquals(900L, jdbc.queryForObject("SELECT TIMESTAMPDIFF(SECOND,created_at,expires_at) FROM bookings WHERE booking_id=?",
+            Long.class, view.bookingId()));
+        assertEquals(view, service.get(owner, Long.parseLong(view.bookingId())));
+        assertEquals(List.of(view), service.history(customer, Status.PENDING_PAYMENT, 0, 1).items());
+        assertEquals(view, service.create(owner, key, input(0,3)));
+        conflict(() -> service.create(owner, key, input(0,4)));
+    }
+
+    @Test void adjacentAndSeparatedIntervalsSucceedWhileOverlapsFail() {
+        create(0,3);
+        conflict(() -> create(0,3));
+        conflict(() -> create(1,2));
+        conflict(() -> create(-1,4));
+        conflict(() -> create(2,5));
+        create(3,5);
+        create(-2,0);
+        create(6,7);
+    }
+
+    @Test void foreignCustomerCannotReadOrCancel() {
+        long id = Long.parseLong(create(0,3).bookingId());
+        Jwt other = token(1 + customer);
+        authenticate(other);
+        assertEquals(404, assertThrows(ApiFailure.class, () -> service.get(other, id)).status);
+        assertEquals(404, assertThrows(ApiFailure.class, () -> service.cancel(other, id, UUID.randomUUID(),
+            new Cancel("foreign"))).status);
+        assertThrows(AccessDeniedException.class, () -> service.history(customer, null, 0, 10));
+        assertFalse(free());
+    }
+
+    @Test void cancellationReleasesAndReplays() {
+        long id = Long.parseLong(create(0,3).bookingId());
+        var key = UUID.randomUUID();
+        var reason = new Cancel("Change of plans");
+        var result = service.cancel(owner, id, key, reason);
+        assertEquals(Status.CANCELLED, result.bookingStatus());
+        assertEquals(result, service.cancel(owner, id, key, reason));
+        conflict(() -> service.cancel(owner, id, key, new Cancel("Changed")));
+        assertTrue(free());
+        create(0,3);
+    }
+
+    long elapsedHold() {
+        long id = Long.parseLong(create(0,3).bookingId());
+        jdbc.update("UPDATE bookings SET expires_at=UTC_TIMESTAMP(6) WHERE booking_id=?", id);
+        return id;
+    }
+
+    @Test void elapsedIsFreeBeforeAndAfterRepeatedSweep() {
+        long id = elapsedHold();
+        assertTrue(free());
+        assertEquals(Status.EXPIRED, service.get(owner, id).bookingStatus());
+        service.expire();
+        service.expire();
+        assertEquals(1, service.get(owner, id).version());
+        create(0,3);
+    }
+
+    <T> List<T> race(List<Supplier<T>> actions) throws Exception {
+        var barrier = new CyclicBarrier(actions.size());
+        try (var pool = Executors.newFixedThreadPool(actions.size())) {
+            List<Future<T>> futures = new ArrayList<>();
+            for (var action : actions) {
+                futures.add(pool.submit(() -> {
+                    authenticate(owner);
+                    try {
+                        barrier.await(10, TimeUnit.SECONDS);
+                        return action.get();
+                    } finally {
+                        SecurityContextHolder.clearContext();
+                    }
+                }));
+            }
+            List<T> results = new ArrayList<>();
+            for (var future : futures) results.add(future.get(45, TimeUnit.SECONDS));
+            return results;
+        }
+    }
+
+    @Test void exactlyOneWinnerOnEmptyVehicle() throws Exception {
+        Supplier<Integer> attempt = () -> {
+            try { create(0,3); return 201; }
+            catch (ApiFailure ex) { return ex.status; }
+        };
+        var results = race(List.of(attempt, attempt));
+        assertEquals(List.of(201,409), results.stream().sorted().toList());
+        assertEquals(1, service.history(customer, null, 0, 10).total());
+    }
+
+    @Test void concurrentDuplicateReturnsOneBooking() throws Exception {
+        var key = UUID.randomUUID();
+        Supplier<View> attempt = () -> service.create(owner, key, input(0,3));
+        var results = race(List.of(attempt, attempt));
+        assertEquals(results.getFirst(), results.getLast());
+        assertEquals(1, service.history(customer, null, 0, 10).total());
+    }
+
+    @Test void cancellationCannotWinAtOrAfterExpiry() throws Exception {
+        long id = elapsedHold();
+        Supplier<Boolean> cancel = () -> {
+            conflict(() -> service.cancel(owner, id, UUID.randomUUID(), new Cancel("Too late")));
+            return true;
+        };
+        race(List.of(cancel, () -> { service.expire(); return true; }));
+        assertEquals(Status.EXPIRED, service.get(owner, id).bookingStatus());
+        assertTrue(free());
+    }
+
+    @Test void freezePreventsStaleAllocationAndMaintenanceCannotDisplaceAHold() {
+        var token = UUID.randomUUID();
+        gates.freeze(vehicle, new Freeze(token, 2L, false));
+        conflict(() -> create(0,3));
+        gates.finish(vehicle, new Finish(token, true, 3L, false));
+        conflict(() -> create(0,3));
+        when(client.vehicle(vehicle)).thenReturn(new RentalClient.Vehicle(Long.toString(vehicle),
+            new BigDecimal("2500.00"), "INR", "AVAILABLE", 3L));
+        create(0,3);
+        conflict(() -> gates.freeze(vehicle, new Freeze(UUID.randomUUID(), 3L, true)));
+    }
+}

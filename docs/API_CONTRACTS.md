@@ -2,7 +2,7 @@
 
 This file is the REST API reference for all services. Use Postman exclusively for manual checks. Import the [VehicleService collection](../backend/vehicle-service/postman/VehicleService.postman_collection.json) and run its requests in order against the local profile at `http://127.0.0.1:8082`. In Postman, send `GET /actuator/health` at the same base URL to check for HTTP 200 and status `UP`.
 
-Phase 2 implements the six public vehicle operations only. The sole local profile on loopback permits classroom testing without a bearer token. Use the JWT-secured default profile for gateway access. Date filters are rejected with 400 until BookingService is integrated. Search defaults to AVAILABLE, including for local administration. Use the status filter for other states. Registration is normalized to uppercase without spaces or hyphens. Only DELETE with a quoted numeric If-Match can retire inventory. Private fleet coordination contracts remain planned.
+Phase 2 implements the six public vehicle operations only. The sole local profile on loopback permits classroom testing without a bearer token. Use the JWT-secured default profile for gateway access. In Phase 4 supply both dates or neither. Search defaults to AVAILABLE, including for local administration. Use the status filter for other states. Registration is normalized to uppercase without spaces or hyphens. Only DELETE with a quoted numeric If-Match can retire inventory. Fleet edits in the secured profile require BookingService.
 
 All public paths below follow /api through the gateway. Rows marked + extend pp. 19–20. JSON uses camelCase. IDs travel as positive decimal strings for browser precision, money as decimal strings with two places, calendar dates YYYY-MM-DD and timestamps RFC 3339 UTC. Require JSON bodies where listed. Reject unknown write fields. GET and PUT return 200 unless shown. POST creates return 201 and Location unless shown. DELETE returns 204. Lists return {items,page,size,total}, zero-based page, size default 20 maximum 100, stable ID tiebreaker. No body for GET or DELETE.
 
@@ -36,6 +36,28 @@ C customer, S staff, A admin, own means subject must match the resource. A has o
 |+ GET /payments/{bookingId}/invoice|Own/A|→ Invoice or 409 until issued|
 |+ GET /notifications|Authenticated|unread? → subject's Notice page|
 |+ PUT /notifications/{id}/read|Own|empty → Notice|
+
+## Phase 4 booking
+
+Use Postman through `http://localhost:8540` with a current CUSTOMER bearer token. Set `vehicleId` to an AVAILABLE vehicle, `userId` to the login subject and `pickup` and `return` to future ISO dates, for example 2027-12-10 and 2027-12-13. Select raw JSON for request bodies.
+
+1. GET `/api/vehicles?pickupDate={{pickup}}&returnDate={{return}}&page=0&size=10` returns an available page. GET `/api/vehicles/{{vehicleId}}?pickupDate={{pickup}}&returnDate={{return}}` returns the vehicle with boolean available. These reads are advisory. A missing date returns 400 and invalid intervals return 422.
+2. POST `/api/bookings/quote` with the window below. A quote is read-only. Expect 200 with days, dailyRate, currency and totalAmount or 409 for a blocked window.
+
+```json
+{"vehicleId":"{{vehicleId}}","pickupDate":"{{pickup}}","returnDate":"{{return}}"}
+```
+
+3. POST `/api/bookings` with a fixed UUID in Idempotency-Key. Set `rate` to the quoted dailyRate. Expect 201 with Location, bookingId, PENDING_PAYMENT and the UTC expiresAt. At INR 2500.00 per day the example totals INR 7500.00.
+
+```json
+{"vehicleId":"{{vehicleId}}","pickupDate":"{{pickup}}","returnDate":"{{return}}","expectedDailyRate":"{{rate}}","currency":"INR"}
+```
+
+4. Replay the identical request and key for the original 201. A changed body with that key or a new key for an overlapping rental returns 409. A pickup on the previous return date is allowed. GET `/api/bookings/{{bookingId}}` and GET `/api/bookings/customer/{{userId}}?page=0&size=10&status=PENDING_PAYMENT` return detail and history. Foreign customer detail or cancellation returns 404. A foreign history request returns 403. STAFF and ADMIN may GET `/api/bookings?vehicleId={{vehicleId}}&from={{pickup}}&to={{return}}` for pickup dates in [from,to). Only administrators can read another customer's history.
+5. PUT `/api/bookings/{{bookingId}}/cancel` with a separate fixed UUID in Idempotency-Key and `{"reason":"Plans changed"}` returns 200 CANCELLED to the owner or admin. Recheck availability. Let another hold expire, verify EXPIRED and retry cancellation with a new key for 409. A pending profile returns 409. An unavailable required service returns 503.
+
+The existing gateway route lb://booking-service allows only these implemented operations. Payment, pickup, return, feedback and report rows in the roadmap table are future contracts. Never send the internal key through Postman.
 
 ## Phase 3.4 gateway
 
@@ -150,11 +172,11 @@ POST /api/bookings after a quote, using an illustrative future year
 
 ## Reliability and errors
 
-Require Idempotency-Key UUID on mutating POSTs except login and on lifecycle PUTs. Same actor, operation and key with identical body returns the original status and resource reference. A different body or concurrent unfinished request returns 409. For versioned edits reject stale versions with 409 or failed If-Match with 412. Use application/problem+json with type, title, status, code, detail, instance, correlationId and optional fieldErrors. Map malformed input to 400, missing/invalid token 401, denied role 403, absent or concealed foreign resource 404, overlap, changed price, duplicate email, expired hold or illegal state 409, invalid date range 422, throttling 429 and dependency outage 503. Include Retry-After for temporary throttling. No stack traces.
+Require Idempotency-Key UUID on mutating POSTs except login and on lifecycle PUTs. Booking quotes do not mutate state. Concurrent booking retries wait on the unique key, then replay the completed result or return 409 if the lock remains busy. Same actor, operation and key with identical body returns the original status and resource reference. A different body or concurrent unfinished request returns 409. For versioned edits reject stale versions with 409 or failed If-Match with 412. Use application/problem+json with type, title, status, code, detail, instance, correlationId and optional fieldErrors. Map malformed input to 400, missing/invalid token 401, denied role 403, absent or concealed foreign resource 404, overlap, changed price, duplicate email, expired hold or illegal state 409, invalid date range 422, throttling 429 and dependency outage 503. Include Retry-After for temporary throttling. No stack traces.
 
 ## Private contracts outside gateway
 
-- Booking → Vehicle GET /internal/vehicles/{id} returns Vehicle including version. Vehicle → Booking POST /internal/availability with vehicleIds and paired dates returns conflicting IDs. Never call back into Vehicle during this batch read.
-- Vehicle → Booking PUT /internal/gates/{id}/freeze with operationId, expectedVersion and proposed change returns token or 409. PUT /internal/gates/{id}/finish with token, committed, resultingVersion and blocked returns gate state. Recovery reads Vehicle GET /internal/changes/{operationId} for durable outcome. Replays return recorded outcome.
+- Booking → Vehicle GET /internal/vehicles/{id} returns Vehicle including version. Vehicle → Booking POST /internal/availability with up to 500 numeric vehicleIds, pickupDate and returnDate returns conflicting or blocked IDs. Never call back into Vehicle during this batch read.
+- Vehicle → Booking PUT /internal/gates/{id}/freeze with operationId, expectedVersion and blocked returns the operation UUID as token and state or 409. PUT /internal/gates/{id}/finish with token, committed, resultingVersion and blocked returns gate state. Recovery reads Vehicle GET /internal/changes/{operationId} for durable outcome. Replays return recorded outcome.
 - Payment → Booking GET /internal/bookings/{id} returns customerId, bookingStatus, totalAmount, currency, paymentId and expiresAt for authorization and reconciliation.
 - Auth → User PUT /internal/profiles/{id} takes only name and phone. A new or previously persisted profile returns 204. User → Auth GET /internal/accounts/{id}/access returns enabled, role and profileStatus or 404. Both routes require the X-Profile-Key service credential. Customer and administrator tokens alone cannot invoke them. Never expose these routes through a gateway.

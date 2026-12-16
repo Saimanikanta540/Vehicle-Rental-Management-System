@@ -98,6 +98,11 @@ class SecurityConfig {
                 .pathMatchers(HttpMethod.PUT, "/api/vehicles/*/status").hasAnyRole("STAFF", "ADMIN")
                 .pathMatchers(HttpMethod.PUT, "/api/vehicles/*").hasRole("ADMIN")
                 .pathMatchers(HttpMethod.DELETE, "/api/vehicles/*").hasRole("ADMIN")
+                .pathMatchers(HttpMethod.POST, "/api/bookings", "/api/bookings/quote").hasRole("CUSTOMER")
+                .pathMatchers(HttpMethod.GET, "/api/bookings").hasAnyRole("STAFF", "ADMIN")
+                .pathMatchers(HttpMethod.GET, "/api/bookings/customer/*").hasAnyRole("CUSTOMER", "ADMIN")
+                .pathMatchers(HttpMethod.GET, "/api/bookings/{id:[0-9]+}").hasAnyRole("CUSTOMER", "STAFF", "ADMIN")
+                .pathMatchers(HttpMethod.PUT, "/api/bookings/*/cancel").hasAnyRole("CUSTOMER", "ADMIN")
                 .anyExchange().denyAll())
             .oauth2ResourceServer(resource -> resource.jwt(jwt ->
                 jwt.jwtAuthenticationConverter(new ReactiveJwtAuthenticationConverterAdapter(converter))))

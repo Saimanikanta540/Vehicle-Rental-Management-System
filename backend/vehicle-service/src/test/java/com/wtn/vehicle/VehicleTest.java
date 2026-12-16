@@ -4,10 +4,38 @@ import com.wtn.vehicle.dto.VehicleDtos.Create;
 import com.wtn.vehicle.dto.VehicleMapper;
 import com.wtn.vehicle.entity.*;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Set;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.test.util.ReflectionTestUtils;
+import com.wtn.vehicle.repository.VehicleRepository;
+import com.wtn.vehicle.service.*;
+import static org.mockito.Mockito.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class VehicleTest {
+    @Test
+    void datedSearchFiltersBeforePagination() {
+        var fleet = mock(FleetCoordinator.class);
+        var repository = mock(VehicleRepository.class);
+        var service = new VehicleService(fleet, repository, null, null);
+        var start = LocalDate.now().plusDays(2);
+        List<Vehicle> cars = List.of(new Vehicle(), new Vehicle(), new Vehicle());
+        for (int i = 0; i < cars.size(); i++) {
+            ReflectionTestUtils.setField(cars.get(i), "vehicleId", i + 1L);
+            cars.get(i).edit("Creta", "SUV", "AP" + i, BigDecimal.TEN, VehicleStatus.AVAILABLE);
+        }
+        when(repository.search(eq(""), isNull(), isNull(), eq(VehicleStatus.AVAILABLE), any()))
+            .thenReturn(new PageImpl<>(cars));
+        when(fleet.unavailable(List.of(1L,2L,3L), start, start.plusDays(1))).thenReturn(Set.of(1L));
+        var result = service.datedList("", null, null, VehicleStatus.AVAILABLE, 0, 1, start, start.plusDays(1));
+        assertEquals(2, result.total());
+        assertEquals("2", result.items().getFirst().vehicleId());
+        assertTrue(result.items().getFirst().available());
+    }
+
     @Test
     void normalizesRegistrationAndPreservesMoney() {
         Vehicle vehicle = new Vehicle();

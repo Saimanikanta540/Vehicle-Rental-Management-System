@@ -1,12 +1,18 @@
 # Vehicle Rental Management System
 
-**Phase 3.4 · API Gateway complete and locally verified on port 8540.**
+**Phase 4 · BookingService complete and locally verified.**
+
+The available Maven Surefire reports confirm all 44 tests passed with zero failures, errors or skips. The project owner verified Eureka registration, routing through port 8540, customer and admin permissions, vehicle availability, quotes, booking and cancellation, automatic expiry and MySQL records. See the [Phase 4 verification record](docs/IMPLEMENTATION_PLAN.md#phase-4-verification) for concurrency results and unverified fleet recovery scenarios.
+
+Start the [six local applications](#start-the-local-registry-and-services), then use the [Phase 4 Postman examples](docs/API_CONTRACTS.md#phase-4-booking). Reservations stay pending for up to 15 minutes unless cancelled. Payment and messaging are deferred.
+
+### Phase 3.4 verification
 
 The project owner reported 53/53 automated tests passing and all Postman checks performed locally passing. The available Surefire reports show 49 passes, four skips and no failures or errors. See the [verification record](docs/IMPLEMENTATION_PLAN.md#phase-34-verification) for the differences and unconfirmed scenarios.
 
 Restart VehicleService after upgrading from Phase 3.3. Its old JVM denied authenticated vehicle reads until restarted. Use the default secured profile. Fleet role changes take effect on token expiry or fresh login. See [security limitations](docs/SECURITY_DESIGN.md#phase-34-gateway-and-fleet-security).
 
-Use [Postman through the gateway](docs/API_CONTRACTS.md#phase-34-gateway) after starting the five applications below. Jenkins remains on port 8080.
+Use [Postman through the gateway](docs/API_CONTRACTS.md#phase-34-gateway) after starting the six applications below. Jenkins remains on port 8080.
 
 In Phase 3.3 all 40 automated tests passed with zero failures, errors or skips. The project owner started all four applications, confirmed all three Eureka registrations, checked the registry APIs in Postman and verified inter-service calls, customer registration, login, profile retrieval, pending profile recovery and MySQL records. See the [Phase 3.3 verification results](docs/IMPLEMENTATION_PLAN.md#phase-33-verification).
 
@@ -28,6 +34,34 @@ The planned system uses React, Java 21, Spring Boot, Spring Security with JWT, M
 |Who can perform each action?|[Security design](docs/SECURITY_DESIGN.md)|
 |How will delivery be verified?|[Implementation plan](docs/IMPLEMENTATION_PLAN.md) and [testing strategy](docs/TESTING_STRATEGY.md)|
 
+## Booking setup
+
+Run once in MySQL Workbench on the existing localhost:3306 connection. Use an account with schema access.
+
+```sql
+CREATE DATABASE IF NOT EXISTS booking_db CHARACTER SET utf8mb4;
+CREATE DATABASE IF NOT EXISTS booking_db_test CHARACTER SET utf8mb4;
+```
+
+In separate PowerShell terminals for **both VehicleService and BookingService**, use the existing MySQL credentials and the same PROFILE_SERVICE_KEY as AuthService and UserService. Skip prompts for variables already set. Keep the existing public certificate at `$HOME/.vehicle-rental/auth.cer`. No new keys are needed.
+
+```powershell
+$env:DB_USERNAME = Read-Host 'MySQL username'
+$env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'MySQL password' -AsSecureString)).Password
+$env:PROFILE_SERVICE_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'Existing shared service key' -AsSecureString)).Password
+```
+
+From the repository root in the BookingService terminal run the following before startup. Flyway migrates the test schema and Hibernate validates it. The test suite retains synthetic rows. Omit the test variable for isolated HTTP tests only. The normal application uses booking_db.
+
+```powershell
+Set-Location backend/booking-service
+$env:BOOKING_TEST_DB = 'booking_db_test'
+.\mvnw.cmd clean verify
+Set-Location ../..
+```
+
+BOOKING_HOLD_MINUTES defaults to 15. The expiry sweep runs every 30 seconds. Restart VehicleService and API Gateway after upgrading. Stop older JVMs first. Never run an unsecured local fleet writer against an integrated booking database.
+
 ## Start the local registry and services
 
 Keep the existing MySQL server on localhost:3306, schemas, RSA files and service key from Phase 3.2. No database or credentials are needed by Eureka. Stop older service processes before restarting them with the updated dependencies. Use a separate PowerShell terminal at the repository root for each command below. Reuse the [Auth and User environment variables](#two-powershell-terminals) and [Vehicle environment variables](#build-and-launch) in the corresponding terminals.
@@ -38,11 +72,12 @@ Keep the existing MySQL server on localhost:3306, schemas, RSA files and service
 | 2 | UserService 8083 | `Set-Location backend/user-service` then `.\mvnw.cmd spring-boot:run` |
 | 3 | AuthService 8081 | `Set-Location backend/auth-service` then `.\mvnw.cmd spring-boot:run` |
 | 4 | VehicleService 8082 | `Set-Location backend/vehicle-service` then `.\mvnw.cmd spring-boot:run` |
-| 5 | API Gateway 8540 | `Set-Location backend/api-gateway` then `.\mvnw.cmd spring-boot:run` |
+| 5 | BookingService 8084 | `Set-Location backend/booking-service` then `.\mvnw.cmd spring-boot:run` |
+| 6 | API Gateway 8540 | `Set-Location backend/api-gateway` then `.\mvnw.cmd spring-boot:run` |
 
-The gateway needs only the existing public certificate at `$HOME/.vehicle-rental/auth.cer`. VehicleService also uses this certificate by default. Override its path with `JWT_CERTIFICATE` if needed. Keep private keys and the keystore password in AuthService only. Run `.\mvnw.cmd clean verify` in `backend/api-gateway` to run isolated gateway tests. No database is required for the gateway.
+The gateway needs only the existing public certificate at `$HOME/.vehicle-rental/auth.cer`. VehicleService and BookingService also use this certificate by default. Override its path with `JWT_CERTIFICATE` if needed. Keep private keys and the keystore password in AuthService only. Run `.\mvnw.cmd clean verify` in `backend/api-gateway` to run isolated gateway tests. No database is required for the gateway.
 
-Open the [Eureka dashboard](http://localhost:8761/) after step 1. Refresh after the clients start and look for USER-SERVICE, AUTH-SERVICE, VEHICLE-SERVICE and API-GATEWAY marked UP at their corresponding ports. The standalone registry does not list itself. Clients default to `http://localhost:8761/eureka/`. Set `EUREKA_SERVER_URL` before starting a client only if using another trusted local registry. Never place secrets in that URL or instance metadata. The dashboard and registry are unauthenticated and loopback-only.
+Open the [Eureka dashboard](http://localhost:8761/) after step 1. Refresh after the clients start and look for USER-SERVICE, AUTH-SERVICE, VEHICLE-SERVICE, BOOKING-SERVICE and API-GATEWAY marked UP at their corresponding ports. The standalone registry does not list itself. Clients default to `http://localhost:8761/eureka/`. Set `EUREKA_SERVER_URL` before starting a client only if using another trusted local registry. Never place secrets in that URL or instance metadata. The dashboard and registry are unauthenticated and loopback-only.
 
 Use Postman for [discovery and recovery checks](docs/API_CONTRACTS.md#phase-33-discovery-checks). Registration and client caches take time to converge. The dashboard may briefly retain a stopped instance. Use the default VehicleService profile for gateway requests. Stop the gateway before running isolated unsecured fleet tests to avoid stale discovery entries.
 

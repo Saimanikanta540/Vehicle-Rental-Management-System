@@ -33,7 +33,7 @@ class GatewayTest {
 
     @DynamicPropertySource
     static void destinations(DynamicPropertyRegistry registry) throws Exception {
-        for (String service : List.of("auth", "user", "vehicle")) {
+        for (String service : List.of("auth", "user", "vehicle", "booking")) {
             var peer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             peers.add(peer);
             String path = "/api/" + (service.equals("auth") ? service : service + "s");
@@ -136,6 +136,20 @@ class GatewayTest {
     }
 
     @Test
+    void bookingRoutes() throws Exception {
+        assertEquals(401, send("GET", "/api/bookings/1", null).statusCode());
+        assertEquals(200, send("POST", "/api/bookings/quote", "CUSTOMER").statusCode());
+        assertEquals(200, send("POST", "/api/bookings", "CUSTOMER").statusCode());
+        assertEquals(403, send("POST", "/api/bookings", "ADMIN").statusCode());
+        assertEquals(200, send("GET", "/api/bookings/customer/1", "CUSTOMER").statusCode());
+        assertEquals(403, send("GET", "/api/bookings", "CUSTOMER").statusCode());
+        assertEquals(200, send("GET", "/api/bookings", "STAFF").statusCode());
+        assertEquals(200, send("GET", "/api/bookings/1", "STAFF").statusCode());
+        assertEquals(403, send("PUT", "/api/bookings/1/cancel", "STAFF").statusCode());
+        assertEquals(200, send("PUT", "/api/bookings/1/cancel", "ADMIN").statusCode());
+    }
+
+    @Test
     void fleetPermissions() throws Exception {
         for (String role : List.of("CUSTOMER", "STAFF", "ADMIN")) {
             assertEquals(200, send("GET", "/api/vehicles", role).statusCode());
@@ -172,7 +186,7 @@ class GatewayTest {
     @Test
     void deniesInternalAndUnpublishedRoutes() throws Exception {
         for (String path : List.of("/internal/accounts/1/access", "/auth-service/internal/accounts/1/access",
-                "/actuator/env", "/api/bookings", "/api/auth/accounts")) {
+                "/actuator/env", "/api/bookings/1/pickup", "/internal/availability", "/api/auth/accounts")) {
             assertEquals(403, send("GET", path, "ADMIN").statusCode());
         }
     }

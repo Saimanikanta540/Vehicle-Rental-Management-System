@@ -1,5 +1,7 @@
 # Kafka contracts
 
+Phase 4 persists booking snapshots and guarded transitions only. Phase 5 must add a transactional outbox for BookingCreated, BookingCancelled and BookingExpired, inbox deduplication, verified payment transitions and reconciliation before enabling messaging. Phase 4 rows have no corresponding event records. Never infer successful payment from an existing hold.
+
 Use Spring for Apache Kafka with typed DTOs, UTF-8 JSON and explicit event type allowlists. The broker stores partitioned records. Producers publish through local outboxes and each subscribing service uses a separate durable consumer group per topic, shared by its replicas. Delivery is at least once. Notification processing never blocks checkout.
 
 ## Version 1 envelope

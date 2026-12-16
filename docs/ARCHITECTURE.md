@@ -17,25 +17,32 @@ flowchart LR
  P <--> K
  K --> V
  K --> N
+ B -->|customer profile| U
  V <-->|internal REST| B
  P -->|payable snapshot| B
 ```
 
 Phase 3.3 runs the standalone eureka-server on 127.0.0.1:8761 with the default dashboard at / and the registry at /eureka/. Self-registration and registry fetching are disabled on the server. There is no database, token handling or business logic in this application.
 
-AuthService, UserService and VehicleService automatically register using spring.application.name and advertise loopback addresses. EUREKA_SERVER_URL overrides http://localhost:8761/eureka/ in each client. Clients fetch the registry every five seconds. Eureka also caches registrations server-side, so a process change need not be visible immediately.
+AuthService, UserService, VehicleService, BookingService and the gateway automatically register using spring.application.name and advertise loopback addresses. EUREKA_SERVER_URL overrides http://localhost:8761/eureka/ in each client. Clients fetch the registry every five seconds. Eureka also caches registrations server-side, so a process change need not be visible immediately.
 
 AuthService calls http://user-service/internal/profiles/{id}. UserService calls http://auth-service/internal/accounts/{id}/access. Spring Cloud LoadBalancer resolves these names through Eureka using an interceptor attached only to each business RestClient. The registry connection uses a direct client. Existing timeouts and the X-Profile-Key header remain in effect. The LoadBalancer cache is disabled because Eureka already caches discoveries. An unavailable peer leaves a registration PENDING or returns 503 for account access checks.
 
-The diagram also shows future services. Booking, Payment, Notification, Kafka and React remain planned. The loopback WebFlux gateway uses explicit load-balanced routes to Auth, User and Vehicle through Eureka. It has no database or automatic discovery routes.
+The diagram also shows future services. Payment, Notification, Kafka and React remain planned. The loopback WebFlux gateway uses explicit load-balanced routes to Auth, User, Vehicle and Booking through Eureka. It has no database or automatic discovery routes.
 
 Auth owns credentials and roles, User owns personal details, Vehicle owns fleet and pricing, Booking owns allocation, rental history and handovers, Payment owns financial truth and invoices, Notification owns inbox delivery. Admin screens compose calls across owners. Internal REST uses discovery, bounded timeouts and authenticated service identities. Fail closed on unavailable allocation or price checks. Retry reads with a bound and jitter, replay writes only with the original key. Never wait on another service inside a database transaction.
+
+## Phase 4 boundaries
+
+Booking forwards the customer bearer token to UserService for a live profile and account check before quote or new reservation. Vehicle reads use the private shared header. Both calls precede the local allocation transaction. Vehicle batches date checks in groups of 500, filtering before pagination. The prototype loads matching candidates into memory. A quote or search can become stale before submission.
+
+A fleet writer persists PENDING before freezing. It conditionally claims the operation and commits the vehicle version and COMMITTED outcome together. Abandoned pending writes are fenced by a conditional ABORTED update after 60 seconds. Booking retries recovery every 30 seconds and reopens only on a matching durable outcome. A lost finish response may return 503 after an edit committed. Reload the vehicle before retrying. Outages leave gates frozen. This protocol coordinates participating writers without distributed transactions. Uncoordinated SQL, old JVMs or local-profile edits can bypass it and cause stale gates or operational conflicts. Keep those writers offline.
 
 ## Allocation and settlement
 
 1. Vehicle filters operational candidates and asks Booking for a batch conflict check when dates are supplied. Search is advisory. Booking quotes against a Vehicle snapshot. Return days, daily rate, currency and total. On submit recheck the expected price. Reject a changed rate for renewed consent.
 2. To serialize fleet changes with reservations, Booking maintains a durable gate row per vehicle. Vehicle first obtains a unique freeze token from Booking for any rate, status or retirement change. Booking locks the gate, rejects incompatible existing allocations, then persists the freeze. While frozen reject new holds. Vehicle commits the edit and a durable completion record locally. Booking unfreezes only for the matching token. Recover abandoned changes by checking the durable Vehicle operation state, never by blind timeout. Reject stale snapshots by comparing the gate's last applied fleet version inside the hold transaction. New vehicles start at version zero. See DATABASE_DESIGN.md.
-3. Under the gate lock, expire stale holds, check strict overlap and insert PENDING_PAYMENT plus BookingCreated atomically. Store server time plus 15 minutes as expiresAt. A scheduled sweep and lazy checks use the same guarded transition. Customer commitment here is a reservation request.
+3. Under the gate lock, expire stale holds, check strict overlap and insert PENDING_PAYMENT. Phase 5 adds BookingCreated in the same transaction via the outbox. Store server time plus 15 minutes as expiresAt. A scheduled sweep and lazy checks use the same guarded transition. Customer commitment here is a reservation request.
 4. Payment verifies ownership and obtains amount and deadline from Booking. Persist an attempt before simulated processing. Record terminal outcome and outbox together. On success issue a receipt invoice. React polls booking status with backoff while events propagate. A successful charge alone does not authorize pickup.
 5. Booking locks gate then booking and applies the following transitions using database UTC time. Store processed event ID in the same transaction. A concurrent cancel, expiry or success must observe the winning transition.
 

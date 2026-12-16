@@ -39,6 +39,12 @@ erDiagram
 
 Accounts map to profiles by user_id, to bookings and payments by customer_id and to notifications by user_id. Vehicle maps to a gate by vehicle_id. Booking maps to at most one payment and many notices by booking_id. Validate these links by API or event, never cross-schema joins.
 
+## Phase 4 migration
+
+Booking V1 creates bookings, vehicle_gates, gate_operations and request_keys. The booking row also stores checked days, updated_at and optional cancelled_at. Payment linkage, outbox and inbox tables belong to Phase 5. Handover and feedback tables remain future work. VehicleService uses its existing fleet_changes table. The gate starts at the first observed actual vehicle version, including pre-existing inventory.
+
+The idempotency primary key uses JWT subject, operation (create or cancel/ID) and UUID. A no-op duplicate update serializes retries. A SHA-256 digest of the parsed request, original HTTP status, resource ID and response JSON commit with the reservation. A replay may show the original pending state after expiry. GET returns the current state. All stored timestamps are UTC.
+
 ## Allocation invariant
 
 Use READ COMMITTED. Upsert the gate if absent and lock its PK FOR UPDATE before reading reservations, even when there are none. Under that lock reject a frozen, blocked or stale fleet snapshot. Expire due holds. A conflict exists for the same vehicle when existing pickup < requested return AND existing return > requested pickup for live PENDING_PAYMENT, CONFIRMED or PICKED_UP rentals. Treat overdue unreturned rentals as open-ended. Check and insert in one transaction. All allocation writers take locks in gate then booking order. Retry deadlocks with bounded jitter and the same key. The index accelerates this check but does not enforce exclusion.

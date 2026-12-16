@@ -21,6 +21,14 @@ Use Hyundai Creta, SUV, AP39AB1234, AVAILABLE, INR 2,500 per day. Set a test clo
 |T11 N3|Access guarded route without token then as wrong role|401 then 403, no state change|
 |T12 F8|Advance clock, staff picks up then records return|Actor and times saved, RETURNED in history, return notice and feedback option|
 
+## Phase 4 booking checks
+
+Use the [Workbench and PowerShell setup](../README.md#booking-setup). Run `.\mvnw.cmd clean verify` in booking-service, vehicle-service and api-gateway. Set BOOKING_TEST_DB to booking_db_test and VEHICLE_TEST_DB to vehicle_db_test in the corresponding terminals. Check skips as well as build status.
+
+BookingHttpTest uses mocked persistence, a mocked JWT decoder and HTTP peers through simple discovery. It covers profile and vehicle requests, validation, ownership, price, holds, roles, overlap and outages. BookingMySqlTest uses real MySQL transactions, randomized test IDs and simulated service responses. A barrier starts two independent writers on an empty vehicle. Expect one success and one conflict. Same-key duplicates must return one stored booking. Other checks cover interval boundaries, cancellation versus expiry, idempotency, ownership, release and fleet version changes. Records remain in the test schema.
+
+Run the [Postman sequence](API_CONTRACTS.md#phase-4-booking) separately. The larger two-process contention test, fleet crash recovery drills, actual scheduled timing, certificate-backed service calls and MySQL results require local verification. Payment and Kafka tests belong to Phase 5.
+
 ## Phase 3.4 gateway checks
 
 Run `.\mvnw.cmd clean verify` from backend/api-gateway. GatewayTest uses a random WebFlux port, Spring's reactive simple discovery client, separate loopback HTTP peers and a mocked JWT decoder. It checks routing, bearer forwarding, query strings, status and error responses, header removal, CORS, permissions, claim validation and unavailable instances. VehicleDiscoveryTest exercises the default servlet security chain using a mocked decoder and business service. ProfileHttpTest covers the real downstream ownership rules.

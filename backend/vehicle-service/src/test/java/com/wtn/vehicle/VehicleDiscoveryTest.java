@@ -44,6 +44,7 @@ class VehicleDiscoveryTest {
     }
 
     @MockitoBean VehicleService service;
+    @MockitoBean com.wtn.vehicle.service.FleetCoordinator fleet;
     @MockitoBean JwtDecoder decoder;
 
     @Test
