@@ -14,6 +14,7 @@ public class Booking {
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long bookingId;
+    private Long paymentId;
     private long customerId;
     private long vehicleId;
     private LocalDate pickupDate;
@@ -58,6 +59,6 @@ public class Booking {
             ? Status.EXPIRED : bookingStatus;
         return new View(bookingId.toString(), Long.toString(customerId), Long.toString(vehicleId),
             pickupDate, returnDate, days, dailyRate.toPlainString(), currency, totalAmount.toPlainString(),
-            current, expiresAt.toInstant(ZoneOffset.UTC), version);
+            current, expiresAt.toInstant(ZoneOffset.UTC), paymentId == null ? null : paymentId.toString(), version);
     }
 }

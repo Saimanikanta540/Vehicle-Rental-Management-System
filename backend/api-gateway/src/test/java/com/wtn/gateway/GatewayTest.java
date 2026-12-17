@@ -33,7 +33,7 @@ class GatewayTest {
 
     @DynamicPropertySource
     static void destinations(DynamicPropertyRegistry registry) throws Exception {
-        for (String service : List.of("auth", "user", "vehicle", "booking")) {
+        for (String service : List.of("auth", "user", "vehicle", "booking", "payment")) {
             var peer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             peers.add(peer);
             String path = "/api/" + (service.equals("auth") ? service : service + "s");
@@ -133,6 +133,17 @@ class GatewayTest {
         assertEquals(403, send("GET", "/api/users/2", "CUSTOMER").statusCode());
         assertEquals(200, send("PUT", "/api/users/1", "ADMIN").statusCode());
         assertEquals(403, send("GET", "/api/users/1", "STAFF").statusCode());
+    }
+
+    @Test
+    void paymentRoutes() throws Exception {
+        assertEquals(401, send("POST", "/api/payments", null).statusCode());
+        assertEquals(200, send("POST", "/api/payments", "CUSTOMER").statusCode());
+        assertEquals(403, send("POST", "/api/payments", "ADMIN").statusCode());
+        assertEquals(403, send("GET", "/api/payments/1", "STAFF").statusCode());
+        assertEquals(200, send("GET", "/api/payments/1", "CUSTOMER").statusCode());
+        assertEquals(200, send("GET", "/api/payments/1/invoice", "ADMIN").statusCode());
+        assertEquals(403, send("POST", "/api/payments/1/refund", "ADMIN").statusCode());
     }
 
     @Test

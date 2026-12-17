@@ -30,7 +30,7 @@ AuthService, UserService, VehicleService, BookingService and the gateway automat
 
 AuthService calls http://user-service/internal/profiles/{id}. UserService calls http://auth-service/internal/accounts/{id}/access. Spring Cloud LoadBalancer resolves these names through Eureka using an interceptor attached only to each business RestClient. The registry connection uses a direct client. Existing timeouts and the X-Profile-Key header remain in effect. The LoadBalancer cache is disabled because Eureka already caches discoveries. An unavailable peer leaves a registration PENDING or returns 503 for account access checks.
 
-The diagram also shows future services. Phase 5.1 supplies Kafka on localhost:9092. Kafka arrows show planned application integrations. Payment, Notification and React remain planned. The loopback WebFlux gateway uses explicit load-balanced routes to Auth, User, Vehicle and Booking through Eureka. It has no database or automatic discovery routes.
+The diagram also shows future services. Phase 5.1 supplies Kafka on localhost:9092. Phase 5.2 connects Booking and Payment via Kafka. Notification, VehicleReturned and React remain planned. The loopback WebFlux gateway uses explicit load-balanced routes to Auth, User, Vehicle, Booking and Payment through Eureka. It has no database or automatic discovery routes.
 
 Auth owns credentials and roles, User owns personal details, Vehicle owns fleet and pricing, Booking owns allocation, rental history and handovers, Payment owns financial truth and invoices, Notification owns inbox delivery. Admin screens compose calls across owners. Internal REST uses discovery, bounded timeouts and authenticated service identities. Fail closed on unavailable allocation or price checks. Retry reads with a bound and jitter, replay writes only with the original key. Never wait on another service inside a database transaction.
 
@@ -60,6 +60,14 @@ A fleet writer persists PENDING before freezing. It conditionally claims the ope
 A late success first expires a due hold. For a released booking or a second distinct charge request reversal by payment ID. Ignore duplicate success for the already bound charge. Quarantine mismatched identity, currency or amount and reconcile any charge. Terminal rentals never reopen. Reuse one reversal key across all compensation paths. Payment reconciles unknown outcomes against the simulator before retrying, and periodically compares unsettled successes with Booking. Surface unresolved cases to an admin. A paid cancellation can show refund pending independently of allocation. Never release a picked-up vehicle on a timer. Block handover while another rental remains out, flag overdue conflicts to staff.
 
 ### Payment state machine
+
+Booking owns the deadline and final confirmation. Payment reads the booking snapshot through Eureka before opening its local write transaction. Booking and Payment map UTC MySQL DATETIME values directly to Java LocalDateTime and convert to UTC instants at the API boundary. Asia/Kolkata applies to rental calendar dates. The owner tested this correction locally.
+
+Kafka can be offline when Payment commits. The outbox preserves the result until publication succeeds. Booking checks the deadline under lock when processing success, even if capture occurred earlier. A released hold stays closed and requires compensation. See the [outage exercise](KAFKA_EVENTS.md#phase-52-runtime).
+
+Phase 5.2 implements deterministic in-process simulation. Payment flushes PROCESSING to obtain the unique ID, settles and writes the receipt and event within the **same transaction**. Reversal also completes in one local transaction. No external provider can time out between capture and commit. Resolve an unknown HTTP response by replaying the same key. The UNKNOWN, PENDING reversal and REVIEW states below describe a future external provider. The local reconciler checks up to 20 older successful payments each minute, prioritizing least recently checked records. It compares the booking outside the payment lock and reverses released or superseded charges. Confirmation still requires the success event. Missing, inconsistent or dead-lettered outcomes require operator investigation.
+
+#### Target provider semantics
 
 Payment creates PROCESSING with bookingId as the unique business key. Use paymentId as the stable simulator operation key. A definitive decline marks FAILED and emits PaymentFailed. A timeout marks UNKNOWN and triggers status lookup with the same key. Only a verified capture moves PROCESSING or UNKNOWN to SUCCESSFUL and creates an invoice and PaymentSuccessful atomically. If unresolved at the deadline, Booking expires independently. A later verified decline ends the attempt, while a later capture requires compensation.
 

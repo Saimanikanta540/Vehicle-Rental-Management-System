@@ -36,7 +36,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Modifying(clearAutomatically = true)
     @Query(value = """
         UPDATE bookings SET booking_status='EXPIRED', version=version+1, updated_at=UTC_TIMESTAMP(6)
-        WHERE vehicle_id=:id AND booking_status='PENDING_PAYMENT' AND expires_at <= UTC_TIMESTAMP(6)
+        WHERE booking_id=:id AND booking_status='PENDING_PAYMENT' AND expires_at <= UTC_TIMESTAMP(6)
         """, nativeQuery = true)
     int expire(long id);
 
@@ -44,9 +44,18 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query(value = """
         UPDATE bookings SET booking_status='CANCELLED', version=version+1, reason=:reason,
           cancelled_at=UTC_TIMESTAMP(6), updated_at=UTC_TIMESTAMP(6)
-        WHERE booking_id=:id AND booking_status='PENDING_PAYMENT' AND expires_at > UTC_TIMESTAMP(6)
+        WHERE booking_id=:id AND (booking_status='CONFIRMED' OR
+          (booking_status='PENDING_PAYMENT' AND expires_at > UTC_TIMESTAMP(6)))
         """, nativeQuery = true)
     int cancel(long id, String reason);
+
+    @Modifying(clearAutomatically = true)
+    @Query(value = """
+        UPDATE bookings SET booking_status='CONFIRMED', payment_id=:payment, version=version+1,
+          updated_at=UTC_TIMESTAMP(6)
+        WHERE booking_id=:id AND booking_status='PENDING_PAYMENT' AND expires_at > UTC_TIMESTAMP(6)
+        """, nativeQuery = true)
+    int confirm(long id, long payment);
 
     @Query("""
         select b from Booking b where (:customer is null or b.customerId=:customer)

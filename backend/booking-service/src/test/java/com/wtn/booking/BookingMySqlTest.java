@@ -4,6 +4,8 @@ import com.wtn.booking.dto.BookingDtos.*;
 import com.wtn.booking.entity.Booking.Status;
 import com.wtn.booking.exception.ApiFailure;
 import com.wtn.booking.service.*;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import tools.jackson.databind.json.JsonMapper;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
@@ -27,10 +29,13 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @EnabledIfEnvironmentVariable(named="BOOKING_TEST_DB", matches="booking_db_test")
-@SpringBootTest(properties = {"eureka.client.enabled=false", "booking.hold-minutes=15",
+@SpringBootTest(properties = {"events.enabled=false", "eureka.client.enabled=false", "booking.hold-minutes=15",
     "spring.datasource.url=jdbc:mysql://localhost:3306/booking_db_test"})
 class BookingMySqlTest {
     @Autowired BookingService service;
+    @Autowired BookingEvents events;
+    @Autowired JsonMapper json;
+    final long payment = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
     @Autowired FleetGates gates;
     @Autowired JdbcTemplate jdbc;
     @MockitoBean RentalClient client;
@@ -89,6 +94,9 @@ class BookingMySqlTest {
         assertEquals("2500.00", view.dailyRate());
         assertEquals("INR", view.currency());
         assertEquals(owner.getSubject(), view.customerId());
+        var storedExpiry = jdbc.queryForObject("SELECT expires_at FROM bookings WHERE booking_id=?",
+            LocalDateTime.class, view.bookingId());
+        assertEquals(storedExpiry.toInstant(ZoneOffset.UTC), view.expiresAt());
         assertEquals(900L, jdbc.queryForObject("SELECT TIMESTAMPDIFF(SECOND,created_at,expires_at) FROM bookings WHERE booking_id=?",
             Long.class, view.bookingId()));
         assertEquals(view, service.get(owner, Long.parseLong(view.bookingId())));
@@ -207,5 +215,70 @@ class BookingMySqlTest {
             new BigDecimal("2500.00"), "INR", "AVAILABLE", 3L));
         create(0,3);
         conflict(() -> gates.freeze(vehicle, new Freeze(UUID.randomUUID(), 3L, true)));
+    }
+
+    ConsumerRecord<String,String> event(long id, String type, String amount) {
+        var data = new HashMap<>(Map.of("bookingId", Long.toString(id), "customerId", owner.getSubject(),
+            "paymentId", Long.toString(payment), "amount", amount, "currency", "INR"));
+        if (type.equals("PaymentFailed")) data.put("reasonCode", "DECLINED");
+        if (type.equals("PaymentRefunded")) data.put("refundedAt", Instant.now().toString());
+        var envelope = new EventLog.Event(UUID.randomUUID(), type, 1, Instant.now(), "payment-service",
+            UUID.randomUUID(), Long.toString(payment), type.equals("PaymentRefunded") ? 2 : 1, data);
+        return new ConsumerRecord<>("test-phase52-events", 0, 0, Long.toString(id), json.writeValueAsString(envelope));
+    }
+
+    int count(long id, String type) {
+        return jdbc.queryForObject("""
+            SELECT COUNT(*) FROM outbox WHERE envelope->>'$.aggregateId'=? AND envelope->>'$.eventType'=?
+            """, Integer.class, Long.toString(id), type);
+    }
+
+    @Test void matchesPaymentAndIgnoresDuplicateAndStaleEvents() {
+        long id = Long.parseLong(create(0,3).bookingId());
+        var success = event(id,"PaymentSuccessful","7500.00");
+        events.receive(success);
+        events.receive(success);
+        events.receive(event(id,"PaymentSuccessful","7500.00"));
+        assertEquals(Status.CONFIRMED, service.snapshot(id).bookingStatus());
+        assertEquals(Long.toString(payment), service.snapshot(id).paymentId());
+        assertEquals(1, count(id,"BookingCreated"));
+        assertEquals(1, count(id,"BookingConfirmed"));
+        service.cancel(owner,id,UUID.randomUUID(),new Cancel("Changed"));
+        events.receive(event(id,"PaymentRefunded","7500.00"));
+        events.receive(event(id,"PaymentSuccessful","7500.00"));
+        assertEquals(Status.CANCELLED,service.snapshot(id).bookingStatus());
+        assertEquals(1,count(id,"RefundRequested"));
+        assertEquals("REFUNDED",jdbc.queryForObject(
+            "SELECT refund_status FROM booking_payments WHERE payment_id=?",String.class,payment));
+    }
+
+    @Test void declineReleasesHoldAndMismatchRollsBackInbox() {
+        long id = Long.parseLong(create(0,3).bookingId());
+        var invalid = event(id,"PaymentSuccessful","1.00");
+        assertThrows(IllegalArgumentException.class, () -> events.receive(invalid));
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM inbox WHERE event_id=?",Integer.class,
+            json.readTree(invalid.value()).path("eventId").stringValue()));
+        assertEquals(Status.PENDING_PAYMENT,service.snapshot(id).bookingStatus());
+        events.receive(event(id,"PaymentFailed","7500.00"));
+        assertEquals(Status.CANCELLED,service.snapshot(id).bookingStatus());
+        assertTrue(free());
+    }
+
+    @Test void cancellationAndSuccessProduceOneRefund() throws Exception {
+        long id = Long.parseLong(create(0,3).bookingId());
+        race(List.of(() -> { events.receive(event(id,"PaymentSuccessful","7500.00")); return true; },
+            () -> { service.cancel(owner,id,UUID.randomUUID(),new Cancel("Changed")); return true; }));
+        assertEquals(Status.CANCELLED,service.snapshot(id).bookingStatus());
+        assertEquals(1,count(id,"RefundRequested"));
+    }
+
+    @Test void expiryAndDelayedSuccessCannotRestoreHold() throws Exception {
+        long id = elapsedHold();
+        race(List.of(() -> { events.receive(event(id,"PaymentSuccessful","7500.00")); return true; },
+            () -> { service.expire(); return true; }));
+        assertEquals(Status.EXPIRED,service.snapshot(id).bookingStatus());
+        assertEquals(1,count(id,"BookingExpired"));
+        assertEquals(1,count(id,"RefundRequested"));
+        assertEquals(0,count(id,"BookingConfirmed"));
     }
 }

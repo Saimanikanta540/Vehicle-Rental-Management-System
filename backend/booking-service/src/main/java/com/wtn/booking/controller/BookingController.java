@@ -62,6 +62,11 @@ public class BookingController {
         return service.cancel(jwt, id, key, input);
     }
 
+    @GetMapping("/internal/bookings/{id}")
+    public View payable(@PathVariable @Positive long id) {
+        return service.snapshot(id);
+    }
+
     @PostMapping("/internal/availability")
     public List<Long> availability(@Valid @RequestBody Availability input) {
         return service.unavailable(input);

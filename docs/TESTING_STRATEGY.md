@@ -21,6 +21,21 @@ Use Hyundai Creta, SUV, AP39AB1234, AVAILABLE, INR 2,500 per day. Set a test clo
 |T11 N3|Access guarded route without token then as wrong role|401 then 403, no state change|
 |T12 F8|Advance clock, staff picks up then records return|Actor and times saved, RETURNED in history, return notice and feedback option|
 
+## Phase 5.2 payment checks
+
+Use [Payment setup](../README.md#payment-setup). PaymentHttpTest and BookingHttpTest mock persistence and JWT decoding. They exercise real local HTTP and simulated peers. EventRelayTest uses mocked storage and a failed then acknowledged Kafka send. With -Dtest.kafka=true it also runs a real broker send to test-phase52-events and reads back the exact envelope twice with separate consumers. It does not prove production group offset recovery. Database suites disable live relay, reconciliation and listener startup. PaymentMySqlTest uses real transactions with mocked Booking and Kafka. BookingMySqlTest applies records directly, including concurrent cancellation and expiry. Test schemas retain synthetic records.
+
+|Scenario|Automated evidence|Local verification and remaining work|
+|---|---|---|
+|Checkout and retrieval|Payment HTTP and MySQL tests passed, including distinct booking and payment IDs, owner access, foreign access, missing payments and simultaneous requests.|Owner verified successful checkout, both lookup paths, invoice, replay and duplicate prevention.|
+|Definitive decline|The simulator test verified FAILED, PaymentFailed and no invoice. Booking MySQL verified that PaymentFailed cancels the hold and releases the dates.|A live decline through Kafka, rejection of another charge and successful rebooking have not been independently verified.|
+|Late success|Expired payment rejection passed. In Booking MySQL, expiry racing delayed success produced EXPIRED, one BookingExpired, one RefundRequested and no BookingConfirmed.|The owner verified recovery within the hold. Delivery after expiry through live Kafka and completion of the compensating reversal remain unverified.|
+|Cancellation versus success|The Booking MySQL race ended CANCELLED with one RefundRequested. Payment MySQL separately verified concurrent refund deduplication and replay.|The owner verified confirmed cancellation and automatic refund sequentially. A simultaneous cross-service race through live Kafka remains unverified.|
+|Broker outage and replay|MySQL outbox recovery with mocked Kafka and isolated real broker publication and reread passed.|Owner verified durable pending publication and automatic confirmation after broker restart. Consumer group restart after database commit but before offset commit remains unverified.|
+|Dead letters|Invalid envelope rejection passed with mocked persistence. No automated end-to-end DLT test.|Verify retry exhaustion, sanitized DLT acknowledgement, progress to the next valid record and controlled replay after repair. Also verify reconciliation when a refund request is missing.|
+
+All 70 tests passed across [10 Surefire reports](IMPLEMENTATION_PLAN.md#phase-52-implementation--2026-12-17). The additional live scenarios above are outside those automated counts. Use isolated topics for fault injection. Never send automated fixtures to development business topics.
+
 ## Phase 4 booking checks
 
 Use the [Workbench and PowerShell setup](../README.md#booking-setup). Run `.\mvnw.cmd clean verify` in booking-service, vehicle-service and api-gateway. Set BOOKING_TEST_DB to booking_db_test and VEHICLE_TEST_DB to vehicle_db_test in the corresponding terminals. Check skips as well as build status.

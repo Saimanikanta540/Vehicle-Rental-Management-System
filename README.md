@@ -1,14 +1,20 @@
 # Vehicle Rental Management System
 
-**Phase 5.1 · Local Kafka infrastructure complete and verified**
+**Phase 5.2 · PaymentService and Kafka integration implemented and locally verified**
 
-The [local Kafka broker](#local-kafka) runs separately from the six Java applications. Phase 4 remains usable without Kafka. Payment, notification, outbox, inbox and application messaging remain deferred.
+The owner verified checkout, confirmation, invoice retrieval, idempotency, duplicate prevention, cancellation and automatic refund. A payment committed during a Kafka outage. Its pending event published automatically after restart and BookingService confirmed the booking.
+
+Use **bookingId** for payment and invoice lookup. For booking 4 and payment 2, use `GET /api/payments/4` and `GET /api/payments/4/invoice`.
+
+**All 70 tests passed** across [10 Surefire XML reports](docs/IMPLEMENTATION_PLAN.md#phase-52-implementation--2026-12-17), with zero failures, errors or skips. BookingService and PaymentService now map UTC database timestamps directly, preventing the previous 5½-hour shift on the local JVM. See [automated coverage and remaining live checks](docs/TESTING_STRATEGY.md#phase-52-payment-checks).
+
+PaymentService runs on 8085. Use the [setup and checks](#payment-setup) and [Postman requests](docs/API_CONTRACTS.md#phase-52-payments). The [Phase 5.1 broker](#local-kafka) is locally verified. Notification and rental operations remain future work.
 
 ### Phase 4 · BookingService complete and locally verified
 
 The available Maven Surefire reports confirm all 44 tests passed with zero failures, errors or skips. The project owner verified Eureka registration, routing through port 8540, customer and admin permissions, vehicle availability, quotes, booking and cancellation, automatic expiry and MySQL records. See the [Phase 4 verification record](docs/IMPLEMENTATION_PLAN.md#phase-4-verification) for concurrency results and unverified fleet recovery scenarios.
 
-Start the [six local applications](#start-the-local-registry-and-services), then use the [Phase 4 Postman examples](docs/API_CONTRACTS.md#phase-4-booking). Reservations stay pending for up to 15 minutes unless cancelled. Payment and messaging are deferred.
+Start the [seven local applications](#start-the-local-registry-and-services), then use the [Phase 4 Postman examples](docs/API_CONTRACTS.md#phase-4-booking). Reservations stay pending for up to 15 minutes unless paid, declined or cancelled.
 
 ### Phase 3.4 verification
 
@@ -42,7 +48,7 @@ The planned system uses React, Java 21, Spring Boot, Spring Security with JWT, M
 
 On the development machine, the project owner moved Docker Desktop’s disk image from the C: drive to the D: drive through Docker Desktop settings. Kafka retained all four topics and the smoke message. This local storage choice requires no repository changes or drive setup on other machines. See the [post-migration checks](docs/IMPLEMENTATION_PLAN.md#phase-51-verification--2026-12-17).
 
-For Windows development only. Run these PowerShell commands from the repository root with Docker Desktop using Linux containers. Compose runs Kafka alone. MySQL and the Java services continue running directly on Windows. The combined KRaft controller and JVM broker use the named volume `vehicle-rental_kafka-data`. Only `127.0.0.1:9092` is published. Windows applications will connect to `localhost:9092`. This single replica has no failover, TLS or client authentication. Use only synthetic data.
+For Windows development only. Run these PowerShell commands from the repository root with Docker Desktop using Linux containers. Compose runs Kafka alone. MySQL and the Java services continue running directly on Windows. The combined KRaft controller and JVM broker use the named volume `vehicle-rental_kafka-data`. Only `127.0.0.1:9092` is published. Windows applications connect to `localhost:9092`. This single replica has no failover, TLS or client authentication. Use only synthetic data.
 
 ```powershell
 docker desktop start
@@ -62,6 +68,9 @@ docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server l
 docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic payment-events --partitions 3 --replication-factor 1
 docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic refund-requests --partitions 3 --replication-factor 1
 docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic dev-smoke-test --partitions 1 --replication-factor 1
+docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic payment-events.DLT --partitions 3 --replication-factor 1
+docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic refund-requests.DLT --partitions 3 --replication-factor 1
+docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic test-phase52-events --partitions 3 --replication-factor 1
 docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --exclude-internal
 ```
 
@@ -89,6 +98,57 @@ docker compose stop -t 30 kafka
 docker compose up -d kafka
 ```
 
+## Payment setup
+
+Start MySQL on localhost:3306 and the [local Kafka broker](#local-kafka). Check the topic list including both dead-letter topics. Only the real broker test needs test-phase52-events. Use MySQL Workbench once.
+
+```sql
+CREATE DATABASE IF NOT EXISTS payment_db CHARACTER SET utf8mb4;
+CREATE DATABASE IF NOT EXISTS payment_db_test CHARACTER SET utf8mb4;
+```
+
+Complete [booking setup](#booking-setup) as well. In the PaymentService terminal use the same credential prompts below. DB_USERNAME, DB_PASSWORD and PROFILE_SERVICE_KEY are required. Keep the existing public certificate. Defaults are DB_HOST=localhost, DB_PORT=3306, KAFKA_BOOTSTRAP_SERVERS=localhost:9092 and EUREKA_SERVER_URL=http://localhost:8761/eureka/. Booking and Payment use Flyway on startup and Hibernate validation. Never run the tests against normal schemas.
+
+Run each block in a separate PowerShell terminal from the repository root. The test switches select isolated suites. The application always runs on its normal schema.
+
+```powershell
+Set-Location backend/payment-service
+$env:PAYMENT_TEST_DB = 'payment_db_test'
+.\mvnw.cmd "-Dtest.kafka=true" clean verify
+```
+
+```powershell
+Set-Location backend/booking-service
+$env:BOOKING_TEST_DB = 'booking_db_test'
+.\mvnw.cmd clean verify
+```
+
+For VehicleService set VEHICLE_TEST_DB to vehicle_db_test and run `.\mvnw.cmd clean verify` there. Run the same command in api-gateway. Check skipped counts. Stop older JVMs, then use the [startup order](#start-the-local-registry-and-services). Run [checkout and cancellation](docs/API_CONTRACTS.md#phase-52-payments) through 8540. Verify each topic from the repository root. The commands below read without modifying application group offsets. An idle console reader exits on timeout.
+
+```powershell
+docker compose exec -T kafka /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 --time latest
+docker compose exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic payment-events --from-beginning --property print.key=true --timeout-ms 10000
+docker compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --all-groups --describe
+```
+
+Repeat the reader with booking-events and refund-requests. Use Workbench to compare IDs, amounts, status and publication times. Run each schema's queries separately.
+
+```sql
+USE payment_db;
+SELECT payment_id, booking_id, amount, currency, payment_status, provider_ref, failure_code, version FROM payments ORDER BY payment_id DESC LIMIT 10;
+SELECT * FROM invoices ORDER BY invoice_id DESC LIMIT 10;
+SELECT * FROM reversals ORDER BY updated_at DESC LIMIT 10;
+SELECT actor, resource_id, result_status FROM request_keys ORDER BY created_at DESC LIMIT 10;
+SELECT event_id, topic, partition_key, attempts, published_at FROM outbox ORDER BY sequence_no DESC LIMIT 20;
+SELECT * FROM inbox ORDER BY processed_at DESC LIMIT 10;
+
+USE booking_db;
+SELECT booking_id, booking_status, payment_id, expires_at, version FROM bookings ORDER BY booking_id DESC LIMIT 10;
+SELECT * FROM booking_payments ORDER BY payment_id DESC LIMIT 10;
+SELECT event_id, topic, partition_key, attempts, published_at FROM outbox ORDER BY sequence_no DESC LIMIT 20;
+SELECT * FROM inbox ORDER BY processed_at DESC LIMIT 10;
+```
+
 ## Booking setup
 
 Run once in MySQL Workbench on the existing localhost:3306 connection. Use an account with schema access.
@@ -98,7 +158,7 @@ CREATE DATABASE IF NOT EXISTS booking_db CHARACTER SET utf8mb4;
 CREATE DATABASE IF NOT EXISTS booking_db_test CHARACTER SET utf8mb4;
 ```
 
-In separate PowerShell terminals for **both VehicleService and BookingService**, use the existing MySQL credentials and the same PROFILE_SERVICE_KEY as AuthService and UserService. Skip prompts for variables already set. Keep the existing public certificate at `$HOME/.vehicle-rental/auth.cer`. No new keys are needed.
+In separate PowerShell terminals for **VehicleService, BookingService and PaymentService**, use the existing MySQL credentials and the same PROFILE_SERVICE_KEY as AuthService and UserService. Skip prompts for variables already set. Keep the existing public certificate at `$HOME/.vehicle-rental/auth.cer`. No new keys are needed.
 
 ```powershell
 $env:DB_USERNAME = Read-Host 'MySQL username'
@@ -128,11 +188,12 @@ Keep the existing MySQL server on localhost:3306, schemas, RSA files and service
 | 3 | AuthService 8081 | `Set-Location backend/auth-service` then `.\mvnw.cmd spring-boot:run` |
 | 4 | VehicleService 8082 | `Set-Location backend/vehicle-service` then `.\mvnw.cmd spring-boot:run` |
 | 5 | BookingService 8084 | `Set-Location backend/booking-service` then `.\mvnw.cmd spring-boot:run` |
-| 6 | API Gateway 8540 | `Set-Location backend/api-gateway` then `.\mvnw.cmd spring-boot:run` |
+| 6 | PaymentService 8085 | `Set-Location backend/payment-service` then `.\mvnw.cmd spring-boot:run` |
+| 7 | API Gateway 8540 | `Set-Location backend/api-gateway` then `.\mvnw.cmd spring-boot:run` |
 
 The gateway needs only the existing public certificate at `$HOME/.vehicle-rental/auth.cer`. VehicleService and BookingService also use this certificate by default. Override its path with `JWT_CERTIFICATE` if needed. Keep private keys and the keystore password in AuthService only. Run `.\mvnw.cmd clean verify` in `backend/api-gateway` to run isolated gateway tests. No database is required for the gateway.
 
-Open the [Eureka dashboard](http://localhost:8761/) after step 1. Refresh after the clients start and look for USER-SERVICE, AUTH-SERVICE, VEHICLE-SERVICE, BOOKING-SERVICE and API-GATEWAY marked UP at their corresponding ports. The standalone registry does not list itself. Clients default to `http://localhost:8761/eureka/`. Set `EUREKA_SERVER_URL` before starting a client only if using another trusted local registry. Never place secrets in that URL or instance metadata. The dashboard and registry are unauthenticated and loopback-only.
+Open the [Eureka dashboard](http://localhost:8761/) after step 1. Refresh after the clients start and look for USER-SERVICE, AUTH-SERVICE, VEHICLE-SERVICE, BOOKING-SERVICE, PAYMENT-SERVICE and API-GATEWAY marked UP at their corresponding ports. The standalone registry does not list itself. Clients default to `http://localhost:8761/eureka/`. Set `EUREKA_SERVER_URL` before starting a client only if using another trusted local registry. Never place secrets in that URL or instance metadata. The dashboard and registry are unauthenticated and loopback-only.
 
 Use Postman for [discovery and recovery checks](docs/API_CONTRACTS.md#phase-33-discovery-checks). Registration and client caches take time to converge. The dashboard may briefly retain a stopped instance. Use the default VehicleService profile for gateway requests. Stop the gateway before running isolated unsecured fleet tests to avoid stale discovery entries.
 
@@ -204,7 +265,7 @@ SELECT user_id, name, phone, version FROM user_db.profiles;
 
 ## Run VehicleService locally
 
-[VehicleService](backend/vehicle-service) provides versioned fleet CRUD, registration uniqueness, INR pricing, status changes, retirement and paged search. Its security configuration is unchanged. AuthService tokens do not yet authorize fleet requests.
+[VehicleService](backend/vehicle-service) provides versioned fleet CRUD, registration uniqueness, INR pricing, status changes, retirement and paged search. The default profile validates AuthService JWTs. Reserve the unsecured local profile for isolated fleet testing.
 
 **Local testing only.** With the sole active profile `local` and address `127.0.0.1`, anyone on the machine can edit inventory. Never expose or proxy this profile. This profile disables Eureka. The default profile requires JWTs and enforces the [role matrix](docs/SECURITY_DESIGN.md#authorization-matrix).
 

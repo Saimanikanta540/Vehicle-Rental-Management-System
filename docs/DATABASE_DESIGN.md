@@ -2,6 +2,12 @@
 
 Use only the existing MySQL 8.0.40 server on localhost:3306. Each business app owns a separate schema and migration history. Integration tests use separate MySQL schemas on the same server. Use versioned Flyway migrations and Hibernate validate. The classroom verification uses root via environment variables. Use restricted runtime accounts before deployment. Never include credentials in source.
 
+## Phase 5.2 time and identity
+
+Booking and Payment store UTC values in MySQL DATETIME(6). Both use `hibernate.type.java_time_use_direct_jdbc=true` for LocalDateTime. The previous JDBC UTC calendar conversion shifted the database clock forward by 5 hours 30 minutes on the local JVM. Keep UTC_TIMESTAMP(6) for deadline checks and apply UTC exactly once when exposing an instant. The correction required no row rewrites.
+
+The unique payments.booking_id selects the payment for both GET endpoints. After checking ownership, Payment uses payments.payment_id for invoices.payment_id and reversals.payment_id. Booking and payment sequences are independent.
+
 ## Dictionary
 
 IDs are BIGINT, primary IDs auto-increment unless supplied. V(n) means VARCHAR(n), money DECIMAL(10,2), currency CHAR(3), times UTC DATETIME(6), dates DATE, versions BIGINT starting at zero. Required unless marked ?. U means unique. Use utf8mb4, normalized keys, strict checks on enums, positive rates and amounts, and reject overflow. References across owners are opaque IDs. Only local relationships use foreign keys with restrictive deletion.
@@ -41,7 +47,7 @@ Accounts map to profiles by user_id, to bookings and payments by customer_id and
 
 ## Phase 4 migration
 
-Booking V1 creates bookings, vehicle_gates, gate_operations and request_keys. The booking row also stores checked days, updated_at and optional cancelled_at. Payment linkage, outbox and inbox tables belong to Phase 5. Handover and feedback tables remain future work. VehicleService uses its existing fleet_changes table. The gate starts at the first observed actual vehicle version, including pre-existing inventory.
+Booking V1 creates bookings, vehicle_gates, gate_operations and request_keys. The booking row also stores checked days, updated_at and optional cancelled_at. Booking V2 adds unique nullable payment_id, booking_payments (one outcome and refund state per payment ID), outbox and inbox. Payment V1 adds payments, invoices, reversals, request_keys, outbox and inbox. transaction_date is creation time. failure_code records a decline, correlation_id ties settlement to the request and checked_at schedules reconciliation. The simulator needs no external settlement table. The unique booking_id covers definitive failures too (Q5). A payment row lock and the reversal primary key serialize refunds. Both outboxes add a unique sequence_no for topic/key ordering. Both request stores retain the original JSON response for replay. Handover and feedback tables remain future work. VehicleService uses its existing fleet_changes table. The gate starts at the first observed actual vehicle version, including pre-existing inventory.
 
 The idempotency primary key uses JWT subject, operation (create or cancel/ID) and UUID. A no-op duplicate update serializes retries. A SHA-256 digest of the parsed request, original HTTP status, resource ID and response JSON commit with the reservation. A replay may show the original pending state after expiry. GET returns the current state. All stored timestamps are UTC.
 

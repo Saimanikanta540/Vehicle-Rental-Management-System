@@ -13,6 +13,12 @@ The owner accepted the Phase 1 baseline and Q1–Q10 defaults for the classroom 
 |D5|pp. 11–18,22–24,29–31|Build Vehicle first locally under test security. Complete search after Booking. Preserve /api paths, use gateway for the integrated UI, paginate list responses and keep tokens in memory.|
 |D6|pp. 5–6,12,27,36 and user request|React with Vite, Java 21 and per-app Maven Wrapper. No global Maven, shared parent checkout requirement or automatic push.|
 
+## Phase 5.2 implementation decisions
+
+- Keep the approved bookingId lookup contract for payment and invoice. Never fall back to paymentId when lookup fails because the same number can identify an unrelated booking.
+- Map UTC DATETIME values directly in Booking and Payment. Keep Asia/Kolkata for the rental calendar and use database UTC for hold eligibility.
+- Retain Q4 and Q5. A committed charge can await delivery during an outage. Booking decides eligibility at processing time. A late success requires reversal. Retry an uncertain HTTP response with the original key. Rebook after a definitive decline.
+
 ## Phase 4 scope and assumptions
 
 The owner requested booking and availability through the existing contracts (pp. 10–11, 19–20, 32–33). Dated vehicle search and detail supply public availability. There is no additional public booking availability URL. Q3 and Q4 apply to unpaid holds. The Phase 4 request explicitly defers confirmations, paid cancellations, refunds and messaging. The Phase 1 event plan still defines Phase 5 behavior. No synthetic payment events are used.

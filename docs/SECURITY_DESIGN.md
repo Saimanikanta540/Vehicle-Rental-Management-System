@@ -1,8 +1,14 @@
 # Authentication and authorization
 
+## Phase 5.2 payment security
+
+On both 8085 and 8540 the payment and invoice GET paths accept a bookingId. PaymentService checks the stored customer ID against the verified JWT subject unless the role is ADMIN. A missing payment and a different customer's payment both return 404 to avoid disclosing ownership. STAFF receives 403. The payment MySQL suite verified owner, foreign-customer and missing-record lookups. The local walkthrough verified owner access directly and through the gateway.
+
+Gateway and PaymentService independently enforce JWT and role checks. Only CUSTOMER may initiate payment, using the JWT subject and booking owner. Reads are owner or ADMIN. Booking exposes GET /internal/bookings/{id} only to callers presenting the existing service credential on loopback. Gateway denies internal paths. Never forward user-provided payment totals, outcomes or service keys. The local-only decline option changes simulation for the whole PaymentService process. No client refund or confirmation endpoint exists. Kafka has no local TLS or ACLs. A process with broker access can impersonate a producer. Use synthetic data and trusted local clients only. The rules for production isolation below still apply.
+
 ## Phase 4 booking security
 
-BookingService applies the same RS256 certificate, kid, issuer, audience, lifetime and role checks as UserService. Quote and creation require CUSTOMER and validate the authenticated profile through UserService, which checks AuthService. BookingService derives the actor from sub and rejects extra write fields. History checks the path ID against the JWT. Foreign customer detail and cancellation are concealed with 404. Staff can view the operations list and individual bookings. Admins can also view customer histories and cancel live pending holds. Reads and cancellations trust JWT claims until expiry.
+BookingService applies the same RS256 certificate, kid, issuer, audience, lifetime and role checks as UserService. Quote and creation require CUSTOMER and validate the authenticated profile through UserService, which checks AuthService. BookingService derives the actor from sub and rejects extra write fields. History checks the path ID against the JWT. Foreign customer detail and cancellation are concealed with 404. Staff can view the operations list and individual bookings. Admins can also view customer histories and cancel live pending holds and confirmed bookings before handover. Reads and cancellations trust JWT claims until expiry.
 
 BookingService and VehicleService reuse the existing PROFILE_SERVICE_KEY on private calls. The key must match across all four business services and be at least 32 characters. The bearer token goes only to the customer profile API. Never put the shared key in Postman, Eureka or browser code. The gateway strips X-Profile-Key and denies internal paths. A shared classroom key cannot distinguish individual callers. Keep the services on loopback and isolate the unsecured vehicle profile from integrated fleet data.
 

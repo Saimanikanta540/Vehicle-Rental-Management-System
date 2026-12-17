@@ -20,7 +20,7 @@ public final class BookingDtos {
                         String dailyRate, String currency, String totalAmount) {}
     public record View(String bookingId, String customerId, String vehicleId, LocalDate pickupDate,
                        LocalDate returnDate, int days, String dailyRate, String currency, String totalAmount,
-                       Status bookingStatus, Instant expiresAt, long version) {}
+                       Status bookingStatus, Instant expiresAt, String paymentId, long version) {}
     public record Results(List<View> items, int page, int size, long total) {}
 
     public record Availability(@NotEmpty @Size(max=500) List<@NotNull @Positive Long> vehicleIds,

@@ -37,6 +37,26 @@ C customer, S staff, A admin, own means subject must match the resource. A has o
 |+ GET /notifications|Authenticated|unread? → subject's Notice page|
 |+ PUT /notifications/{id}/read|Own|empty → Notice|
 
+## Phase 5.2 payments
+
+Use Postman through http://localhost:8540 with one Bearer CUSTOMER token. Create a new hold using the Phase 4 steps below. Save bookingId. Use a fixed fresh UUID in Idempotency-Key for each new action, and Content-Type application/json.
+
+1. POST `/api/payments` before expiresAt.
+
+```json
+{"bookingId":"{{bookingId}}","paymentMethod":"SIMULATED"}
+```
+
+Expect 202 with the original Payment result. No amount, status, identity or card fields are allowed (400). Only the owner can pay. Missing or foreign bookings return 404. Ineligible holds or a second key for an existing payment return 409. An unavailable booking lookup returns 503. Retry timeouts using the same key and body. A changed booking under that key conflicts.
+
+2. GET `/api/payments/{{bookingId}}` and GET `/api/payments/{{bookingId}}/invoice` as owner or ADMIN. Expect SUCCESSFUL and the immutable JSON invoice. STAFF gets 403. Foreign customers get 404. Poll GET `/api/bookings/{{bookingId}}` until CONFIRMED with paymentId. A receipt alone never confirms a booking.
+
+   Both GET paths take **bookingId** from the POST response. For bookingId 3 and paymentId 1, use `/api/payments/3` and `/api/payments/3/invoice`. The path `/api/payments/1` looks up booking 1 and returns 404 if its payment is missing or belongs to another customer. The service uses paymentId internally to load the invoice after authorizing the booking lookup. The same path rules apply directly on 8085 and through the gateway on 8540.
+
+3. PUT `/api/bookings/{{bookingId}}/cancel` with a separate UUID and `{"reason":"Plans changed"}`. Expect CANCELLED. Poll payment and invoice for refundStatus REFUNDED. Original paymentStatus remains SUCCESSFUL. A replay of POST returns the original response even after a refund.
+4. For a deterministic decline only, start **PaymentService alone** with `.\mvnw.cmd "-Dspring-boot.run.profiles=local" "-Dspring-boot.run.arguments=--payment.simulate-decline=true" spring-boot:run`. Pay a new hold. Expect 202 FAILED, 409 on invoice and eventual CANCELLED. Restart normally before creating another booking to test success. Never enable VehicleService's unsecured local profile.
+5. For delayed delivery, stop BookingService only after a capture has committed but before it consumes success, or use a controlled local broker outage. Verify any receipt processed at or after expiry causes EXPIRED and reversal. Never inject manual events. See the [verification queries](../README.md#payment-setup).
+
 ## Phase 4 booking
 
 Use Postman through `http://localhost:8540` with a current CUSTOMER bearer token. Set `vehicleId` to an AVAILABLE vehicle, `userId` to the login subject and `pickup` and `return` to future ISO dates, for example 2027-12-10 and 2027-12-13. Select raw JSON for request bodies.
@@ -57,7 +77,7 @@ Use Postman through `http://localhost:8540` with a current CUSTOMER bearer token
 4. Replay the identical request and key for the original 201. A changed body with that key or a new key for an overlapping rental returns 409. A pickup on the previous return date is allowed. GET `/api/bookings/{{bookingId}}` and GET `/api/bookings/customer/{{userId}}?page=0&size=10&status=PENDING_PAYMENT` return detail and history. Foreign customer detail or cancellation returns 404. A foreign history request returns 403. STAFF and ADMIN may GET `/api/bookings?vehicleId={{vehicleId}}&from={{pickup}}&to={{return}}` for pickup dates in [from,to). Only administrators can read another customer's history.
 5. PUT `/api/bookings/{{bookingId}}/cancel` with a separate fixed UUID in Idempotency-Key and `{"reason":"Plans changed"}` returns 200 CANCELLED to the owner or admin. Recheck availability. Let another hold expire, verify EXPIRED and retry cancellation with a new key for 409. A pending profile returns 409. An unavailable required service returns 503.
 
-The existing gateway route lb://booking-service allows only these implemented operations. Payment, pickup, return, feedback and report rows in the roadmap table are future contracts. Never send the internal key through Postman.
+The existing gateway route lb://booking-service allows only these implemented operations. Pickup, return, feedback and report rows in the roadmap table are future contracts. Never send the internal key through Postman.
 
 ## Phase 3.4 gateway
 

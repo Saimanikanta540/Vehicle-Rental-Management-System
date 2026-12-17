@@ -34,10 +34,11 @@ public class BookingService {
     private final TransactionTemplate tx;
     private final JdbcTemplate jdbc;
     private final JsonMapper json;
+    private final BookingEvents events;
     private final long minutes;
 
     public BookingService(BookingRepository bookings, FleetGates gates, RentalClient client,
-                          TransactionTemplate tx, JdbcTemplate jdbc, JsonMapper json,
+                          TransactionTemplate tx, JdbcTemplate jdbc, JsonMapper json, BookingEvents events,
                           @Value("${booking.hold-minutes}") long minutes) {
         this.bookings = bookings;
         this.gates = gates;
@@ -45,6 +46,7 @@ public class BookingService {
         this.tx = tx;
         this.jdbc = jdbc;
         this.json = json;
+        this.events = events;
         if (minutes < 1) throw new IllegalArgumentException("Hold duration must be positive");
         this.minutes = minutes;
     }
@@ -99,14 +101,20 @@ public class BookingService {
         return once(request, 201, () -> {
             long id = input.vehicleId();
             gates.allocate(id, vehicle.version());
-            bookings.expire(id);
+            events.expireDue(id);
             if (!bookings.conflicts(List.of(id), input.pickupDate(), input.returnDate()).isEmpty()) throw overlap();
             LocalDateTime now = bookings.now();
             if (input.pickupDate().isBefore(now.atOffset(ZoneOffset.UTC).atZoneSameInstant(BUSINESS_ZONE).toLocalDate())) {
                 throw new ApiFailure(422, "INVALID_INTERVAL", "Pickup is in the past");
             }
-            return bookings.saveAndFlush(new Booking(request.actor(), quote, now, minutes)).view(now);
+            View view = bookings.saveAndFlush(new Booking(request.actor(), quote, now, minutes)).view(now);
+            events.created(view, key);
+            return view;
         });
+    }
+
+    public View snapshot(long id) {
+        return bookings.findById(id).orElseThrow(this::missing).view(bookings.now());
     }
 
     private Booking owned(Jwt jwt, long id) {
@@ -147,9 +155,11 @@ public class BookingService {
         return once(request(jwt, "cancel/" + id, key, input), 200, () -> {
             gates.lockExisting(vehicle);
             if (bookings.cancel(id, input.reason().strip()) != 1) {
-                throw new ApiFailure(409, "NOT_CANCELLABLE", "Only a live pending booking can be cancelled");
+                throw new ApiFailure(409, "NOT_CANCELLABLE", "Booking cannot be cancelled");
             }
-            return get(jwt, id);
+            View view = get(jwt, id);
+            events.cancelled(view, key, "REQUESTED");
+            return view;
         });
     }
 
@@ -158,7 +168,7 @@ public class BookingService {
         for (long id : bookings.due()) {
             tx.executeWithoutResult(s -> {
                 gates.lockExisting(id);
-                bookings.expire(id);
+                events.expireDue(id);
             });
         }
     }

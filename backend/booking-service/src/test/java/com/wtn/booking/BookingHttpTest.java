@@ -5,7 +5,9 @@ import com.wtn.booking.entity.Booking;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.test.util.ReflectionTestUtils;
 import com.wtn.booking.repository.BookingRepository;
-import com.wtn.booking.service.FleetGates;
+import com.wtn.booking.service.*;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import tools.jackson.databind.json.JsonMapper;
 import java.net.*;
 import java.net.http.*;
 import java.time.*;
@@ -24,7 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"events.enabled=false",
     "eureka.client.enabled=false",
     "spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration"})
 class BookingHttpTest {
@@ -33,6 +35,8 @@ class BookingHttpTest {
     static HttpServer peer;
     @LocalServerPort int port;
     @Autowired SimpleDiscoveryProperties discovery;
+    @Autowired BookingEvents events;
+    @Autowired JsonMapper json;
     @MockitoBean JwtDecoder decoder;
     @MockitoBean BookingRepository bookings;
     @MockitoBean JdbcTemplate jdbc;
@@ -218,5 +222,53 @@ class BookingHttpTest {
                 discovery.getInstances().put(service, saved);
             }
         }
+    }
+
+    @Test void paymentSnapshotRequiresInternalKey() throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/internal/bookings/1"))
+            .header("Authorization","Bearer customer");
+        assertEquals(403, client.send(request.build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+        request.header("X-Profile-Key",KEY);
+        assertEquals(404, client.send(request.build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+    }
+
+    @Test void invalidEventsNeverReachTransaction() {
+        var valid = new EventLog.Event(UUID.randomUUID(),"PaymentSuccessful",1,Instant.now(),"payment-service",
+            UUID.randomUUID(),"91",1,Map.of("bookingId","42","customerId","7","paymentId","91",
+            "amount","7500.00","currency","INR"));
+        var body = json.writeValueAsString(valid);
+        for (var bad : List.of("{}",body.replace("7500.00","-1.00"),body.replace("INR","USD"),
+                body.replace("PaymentSuccessful","Unsupported"),body.replace("payment-service","other"),
+                body.replace("\"schemaVersion\":1","\"schemaVersion\":2"))) {
+            assertThrows(IllegalArgumentException.class, () ->
+                events.receive(new ConsumerRecord<>("test-phase52-events",0,0,"42",bad)));
+        }
+        events.receive(new ConsumerRecord<>("test-phase52-events",0,0,"42",body));
+        verify(tx).executeWithoutResult(any());
+    }
+
+    @Test void matchingSuccessConfirmsOnceAndQueuesConfirmation() {
+        var valid = new EventLog.Event(UUID.randomUUID(),"PaymentSuccessful",1,Instant.now(),"payment-service",
+            UUID.randomUUID(),"91",1,Map.of("bookingId","42","customerId","7","paymentId","91",
+            "amount","7500.00","currency","INR"));
+        var record = new ConsumerRecord<>("test-phase52-events",0,0,"42",json.writeValueAsString(valid));
+        doAnswer(i -> {
+            ((java.util.function.Consumer<?>) i.getArgument(0)).accept(null);
+            return null;
+        }).when(tx).executeWithoutResult(any());
+        when(jdbc.update(contains("INTO inbox"),anyString(),anyString())).thenReturn(1,0);
+        when(jdbc.queryForList(contains("SELECT vehicle_id"),eq(Long.class),eq(42L))).thenReturn(List.of(1L));
+        when(jdbc.update(contains("INTO booking_payments"),any(Object[].class))).thenReturn(1);
+        var booking = mock(Booking.class);
+        when(bookings.findById(42L)).thenReturn(Optional.of(booking));
+        when(booking.view(any())).thenReturn(new com.wtn.booking.dto.BookingDtos.View("42","7","1",START,
+            START.plusDays(3),3,"2500.00","INR","7500.00",Booking.Status.PENDING_PAYMENT,
+            Instant.now().plusSeconds(60),null,0));
+        when(bookings.confirm(42L,91L)).thenReturn(1);
+        events.receive(record);
+        events.receive(record);
+        verify(bookings).confirm(42L,91L);
+        verify(jdbc).update(contains("INTO outbox"),anyString(),eq("booking-events"),eq("42"),
+            contains("BookingConfirmed"));
     }
 }
