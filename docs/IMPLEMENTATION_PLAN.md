@@ -1,6 +1,6 @@
 # Incremental delivery plan
 
-**Phase 4 is complete and locally verified.** The gateway stays on 8540 and Jenkins on 8080. Phase 5 has not started.
+**Phase 5.1 Kafka infrastructure is locally verified.** The gateway stays on 8540 and Jenkins on 8080. Phase 5.2 has not started.
 
 | Phase | Work | Exit evidence |
 |---|---|---|
@@ -11,9 +11,23 @@
 |3.3 Eureka and service discovery · Complete|Local eureka-server, client registration and name-based Auth/User REST calls.|All 40 tests passed. The project owner verified discovery and profile recovery locally.|
 |3.4 API Gateway · Complete|WebFlux gateway, explicit discovery routes, CORS and JWT role checks at gateway and VehicleService.|The owner reported 53/53 tests passing and all locally performed Postman checks passing. See the evidence below.|
 |4 Booking and search · Complete|BookingService 8084, availability, fleet gates, quotes, holds, history, cancellation and expiry.|All 44 tests passed. The owner verified the booking lifecycle through the gateway and checked MySQL records.|
-|5 Payments and notifications|Resolve Q5/Q6. Build Payment then Notification. Integrate simulator, invoice, outbox, consumers, retries, reconciliation and refunds.|Success confirms exactly once. Failed or expired holds release. Late charges reverse once. Broker restart recovers notices. Six business apps register and all gateway routes pass.|
+|5.1 Local Kafka · Complete|One combined JVM broker and KRaft controller, persistent storage and explicit topics.|Windows client discovery, smoke round trip, restart and container recreation passed.|
+|5.2 and later · Payments and notifications|Resolve Q5/Q6. Build Payment then Notification. Integrate simulator, invoice, outbox, consumers, retries, reconciliation and refunds.|Success confirms exactly once. Failed or expired holds release. Late charges reverse once. Broker restart recovers notices. Six business apps register and all gateway routes pass.|
 |6 Operations and React|Resolve Q7/Q8. Add staff lifecycle, admin reports and feedback. Create UI with Vite, Router, Axios, auth context and role screens.|Browser completes customer, admin and staff journeys through gateway. Returned rental appears in history with feedback. Invoice and notices visible. UI tests and production build pass.|
 |7 System verification and submission|Resolve Q9 for demo. Run full test matrix, fresh installation, failure drills and demonstration. Package evidence.|All twelve PDF cases pass with linked artifacts. Eight wrappers verify independently. No secrets in deliverables. Reproduce demo from clean checkout and review all fifteen submission items.|
+
+## Phase 5.1 verification · 2026-12-17
+
+**Post-migration verification passed.** The project owner moved Docker Desktop’s disk image from C: to D: in Docker Desktop settings. Docker and Kafka resumed operation without project configuration changes. Read-only checks confirmed the original named volume, localhost-only port binding, advertised broker address and unchanged topic IDs, partition counts and replication factors. The consumer retrieved the original smoke message at partition 0, offset 0. No volume recreation or topic writes were needed for these checks.
+
+Windows 11 Pro had Docker Desktop installed but stopped, Docker Engine 29.8.2 and Compose v5.5.1. Port 9092 was free. No existing local Kafka broker, Kafka container or repository Compose setup was found. The existing Docker Desktop Linux engine started successfully.
+
+- The [local broker](../README.md#local-kafka) runs apache/kafka:4.4.0. Kafka CLI metadata showed one unfenced broker at localhost:9092, node 1 and a single controller voter. Windows Test-NetConnection succeeded. The official Kafka 4.2.2 CLI ran directly on Windows, negotiated API versions, listed all four topics and read the smoke message. The temporary distribution was checked against Apache's SHA-512 and removed.
+- All nine business partitions had broker 1 as leader and in-sync replica. Every business end offset remained zero. Topic creation was repeated without replacing topics. Automatic creation is disabled. Offsets, transaction state and share coordinator state use one replica. Transaction and share coordinator minimum ISR are one.
+- The producer wrote `vrms-smoke-20261217-51` to dev-smoke-test partition 0 at offset 0. The consumer read the same value before and after restart and after Compose recreated the container. The named volume vehicle-rental_kafka-data remained mounted read-write at /var/lib/kafka/data. Temporary connection warnings cleared during startup.
+- The broker JVM heap is configured for 256–512 MiB. Docker stats sampled roughly 322 MiB after startup, with higher CPU during CLI work. This single-node test demonstrates persistence across graceful restarts. It does not test failover, application integration, outbox recovery or consumer deduplication.
+
+No service dependency, application logic, MySQL schema or existing topic data changed. Application events, retry and dead-letter handling, payments and notifications remain deferred. See [event contracts](KAFKA_EVENTS.md).
 
 ## Phase 4 verification
 

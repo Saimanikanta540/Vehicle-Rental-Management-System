@@ -2,6 +2,8 @@
 
 ## Runtime and ownership
 
+Docker Desktop manages the host location of Kafka’s named volume. Compose mounts `vehicle-rental_kafka-data` at `/var/lib/kafka/data` inside the container. Moving the development machine’s Docker disk image from C: to D: preserved this mount and the advertised address `localhost:9092`. The Compose file contains no host drive path.
+
 ```mermaid
 flowchart LR
  UI[React 5173] --> G[Gateway 8540]
@@ -13,7 +15,7 @@ flowchart LR
  G --> P[Payment 8085] --> PD[(payment_db)]
  G --> N[Notification 8086] --> ND[(notification_db)]
  A <-->|profile provisioning and access checks| U
- B <--> K[Kafka]
+ B <--> K[Kafka 9092]
  P <--> K
  K --> V
  K --> N
@@ -28,7 +30,7 @@ AuthService, UserService, VehicleService, BookingService and the gateway automat
 
 AuthService calls http://user-service/internal/profiles/{id}. UserService calls http://auth-service/internal/accounts/{id}/access. Spring Cloud LoadBalancer resolves these names through Eureka using an interceptor attached only to each business RestClient. The registry connection uses a direct client. Existing timeouts and the X-Profile-Key header remain in effect. The LoadBalancer cache is disabled because Eureka already caches discoveries. An unavailable peer leaves a registration PENDING or returns 503 for account access checks.
 
-The diagram also shows future services. Payment, Notification, Kafka and React remain planned. The loopback WebFlux gateway uses explicit load-balanced routes to Auth, User, Vehicle and Booking through Eureka. It has no database or automatic discovery routes.
+The diagram also shows future services. Phase 5.1 supplies Kafka on localhost:9092. Kafka arrows show planned application integrations. Payment, Notification and React remain planned. The loopback WebFlux gateway uses explicit load-balanced routes to Auth, User, Vehicle and Booking through Eureka. It has no database or automatic discovery routes.
 
 Auth owns credentials and roles, User owns personal details, Vehicle owns fleet and pricing, Booking owns allocation, rental history and handovers, Payment owns financial truth and invoices, Notification owns inbox delivery. Admin screens compose calls across owners. Internal REST uses discovery, bounded timeouts and authenticated service identities. Fail closed on unavailable allocation or price checks. Retry reads with a bound and jitter, replay writes only with the original key. Never wait on another service inside a database transaction.
 
@@ -81,9 +83,9 @@ Show loading, empty, validation, conflict and retry states. Preserve submitted k
 
 | Component | Proposed baseline |
 |---|---|
-|Backend|JDK 21, Maven 3.9.11 via per-app Wrapper, com.wtn, JAR. All four applications use Spring Boot parent 4.1.2 with spring-cloud-dependencies 2025.1.5 per the [Cloud release announcement](https://spring.io/blog/2026/11/20/spring-cloud-2025-1-5-has-been-released/) and [Java/Maven requirements](https://docs.spring.io/spring-boot/4.1/system-requirements.html). Spring Cloud compatibility verification stays enabled.|
+|Backend|JDK 21, Maven 3.9.11 via per-app Wrapper, com.wtn, JAR. All six applications use Spring Boot parent 4.1.2 with spring-cloud-dependencies 2025.1.5 per the [Cloud release announcement](https://spring.io/blog/2026/11/20/spring-cloud-2025-1-5-has-been-released/) and [Java/Maven requirements](https://docs.spring.io/spring-boot/4.1/system-requirements.html). Spring Cloud compatibility verification stays enabled.|
 |Managed libraries|Use Boot dependency management for MVC, validation, Actuator, JPA, MySQL Connector/J, Flyway with MySQL module, Security resource server and JOSE, Spring Kafka, JUnit and Mockito. Cloud BOM owns Eureka server/client, LoadBalancer and Gateway Server WebFlux. Keep MVC and JPA out of gateway. Maintain [REST contracts](API_CONTRACTS.md) and use Postman for manual testing.|
-|Data|Use the existing MySQL 8.0.40 InnoDB server at localhost:3306 with private schemas for each business service and its integration tests. Apache Kafka 4.2.x KRaft is planned for messaging.|
+|Data|Use the existing MySQL 8.0.40 InnoDB server at localhost:3306 with private schemas for each business service and its integration tests. The local broker uses the official [Apache Kafka 4.4.0 JVM image](https://kafka.apache.org/44/getting-started/quickstart/) in combined KRaft mode. The Boot 4.1.2 BOM manages kafka-clients 4.2.2 and spring-kafka 4.1.2. [Protocol negotiation](https://kafka.apache.org/44/design/protocol/) allows these older clients to use the newer broker's common API versions. No Java service currently includes a Kafka dependency.|
 |UI|Node 24 LTS with bundled npm, [Vite 8](https://vite.dev/blog/announcing-vite8), React and React DOM 19.2.x, react-router-dom 7.x and Axios 1.x. Commit exact tested npm lockfile.|
 
 These are planning baselines. Check supported patches and advisories before generation, verify dependency trees and service startup before adoption. Use Spring Initializr with wrappers, IntelliJ or Eclipse for Java, VS Code for React, Workbench and Postman for inspection. Under com.wtn.vehicle and equivalent roots separate controller, service, repository, entity, dto and exception with GlobalExceptionHandler. Keep application.properties environment-driven. Lombok optional.

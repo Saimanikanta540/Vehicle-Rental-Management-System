@@ -1,6 +1,10 @@
 # Vehicle Rental Management System
 
-**Phase 4 · BookingService complete and locally verified.**
+**Phase 5.1 · Local Kafka infrastructure complete and verified**
+
+The [local Kafka broker](#local-kafka) runs separately from the six Java applications. Phase 4 remains usable without Kafka. Payment, notification, outbox, inbox and application messaging remain deferred.
+
+### Phase 4 · BookingService complete and locally verified
 
 The available Maven Surefire reports confirm all 44 tests passed with zero failures, errors or skips. The project owner verified Eureka registration, routing through port 8540, customer and admin permissions, vehicle availability, quotes, booking and cancellation, automatic expiry and MySQL records. See the [Phase 4 verification record](docs/IMPLEMENTATION_PLAN.md#phase-4-verification) for concurrency results and unverified fleet recovery scenarios.
 
@@ -33,6 +37,57 @@ The planned system uses React, Java 21, Spring Boot, Spring Security with JWT, M
 |How do components communicate?|[REST contracts](docs/API_CONTRACTS.md) and [Kafka events](docs/KAFKA_EVENTS.md)|
 |Who can perform each action?|[Security design](docs/SECURITY_DESIGN.md)|
 |How will delivery be verified?|[Implementation plan](docs/IMPLEMENTATION_PLAN.md) and [testing strategy](docs/TESTING_STRATEGY.md)|
+
+## Local Kafka
+
+On the development machine, the project owner moved Docker Desktop’s disk image from the C: drive to the D: drive through Docker Desktop settings. Kafka retained all four topics and the smoke message. This local storage choice requires no repository changes or drive setup on other machines. See the [post-migration checks](docs/IMPLEMENTATION_PLAN.md#phase-51-verification--2026-12-17).
+
+For Windows development only. Run these PowerShell commands from the repository root with Docker Desktop using Linux containers. Compose runs Kafka alone. MySQL and the Java services continue running directly on Windows. The combined KRaft controller and JVM broker use the named volume `vehicle-rental_kafka-data`. Only `127.0.0.1:9092` is published. Windows applications will connect to `localhost:9092`. This single replica has no failover, TLS or client authentication. Use only synthetic data.
+
+```powershell
+docker desktop start
+docker compose config -q
+docker compose up -d kafka
+docker compose ps
+docker compose logs --tail 15 kafka
+Test-NetConnection 127.0.0.1 -Port 9092 -InformationLevel Quiet
+docker compose exec -T kafka /opt/kafka/bin/kafka-cluster.sh api-versions --bootstrap-server localhost:9092
+docker compose exec -T kafka /opt/kafka/bin/kafka-metadata-quorum.sh --bootstrap-server localhost:9092 describe --status
+```
+
+Skip the first command if Docker is already running. Wait for `Kafka Server started` before using the CLI. Confirm broker 1 advertises localhost:9092 and the quorum has one voter. On a fresh volume, create the following topics explicitly. These commands are safe to repeat and preserve existing topics. Check the description because --if-not-exists does not correct a mismatched topic.
+
+```powershell
+docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic booking-events --partitions 3 --replication-factor 1
+docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic payment-events --partitions 3 --replication-factor 1
+docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic refund-requests --partitions 3 --replication-factor 1
+docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic dev-smoke-test --partitions 1 --replication-factor 1
+docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --exclude-internal
+```
+
+Use only dev-smoke-test for a round trip. Record its next offset before publishing so later checks read the new message even on a reused volume. Use one smoke producer at a time.
+
+```powershell
+$offset = (docker compose exec -T kafka /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic dev-smoke-test --time latest).Split(':')[-1]
+$message = "vrms-smoke-$([guid]::NewGuid())"
+$message
+$message | docker compose exec -T kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic dev-smoke-test --sync
+docker compose exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic dev-smoke-test --partition 0 --offset $offset --max-messages 1 --timeout-ms 15000
+docker compose restart -t 30 kafka
+docker compose exec -T kafka /opt/kafka/bin/kafka-metadata-quorum.sh --bootstrap-server localhost:9092 describe --status
+docker compose exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic dev-smoke-test --partition 0 --offset $offset --max-messages 1 --timeout-ms 15000
+docker volume inspect vehicle-rental_kafka-data
+docker stats --no-stream vehicle-rental-kafka-1
+```
+
+Both reads should print the same message. After restart the leader epoch may increase. Check [topic contracts](docs/KAFKA_EVENTS.md) for payloads and keys. No application consumes the smoke topic.
+
+Stop the local broker without removing data. Use the second command only when ready to start it again. Avoid volume deletion or pruning.
+
+```powershell
+docker compose stop -t 30 kafka
+docker compose up -d kafka
+```
 
 ## Booking setup
 
