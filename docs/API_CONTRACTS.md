@@ -37,6 +37,23 @@ C customer, S staff, A admin, own means subject must match the resource. A has o
 |+ GET /notifications|Authenticated|unread? → subject's Notice page|
 |+ PUT /notifications/{id}/read|Own|empty → Notice|
 
+## Phase 5.3 notifications
+
+Use Postman with one Bearer token through http://localhost:8540 or directly at http://localhost:8086. The JWT subject selects the inbox for CUSTOMER, STAFF and ADMIN. There is no user selector. Both requests use an empty body.
+
+1. GET `/api/notifications` returns 200 with items, page, size and total. Defaults are page=0 and size=20. An empty inbox returns `{"items":[],"page":0,"size":20,"total":0}`.
+2. GET `/api/notifications?unread=true&page=0&size=10` lists unread notices. Use unread=false for read notices or omit it for both. Newest event time first, then highest notificationId. Invalid page, size outside 1–100 or invalid boolean returns 400.
+3. Copy notificationId into the Postman variable notificationId. PUT `/api/notifications/{{notificationId}}/read` returns 200 with the updated notice. Repeat and compare readAt. It remains the first UTC timestamp. No Idempotency-Key is required. The notice disappears from the unread page.
+4. A missing or foreign ID returns 404. Missing or invalid JWT returns 401. No creation, broadcast, deletion or bulk read route exists.
+
+Example GET response with one unread receipt (illustrative IDs).
+
+```json
+{"items":[{"notificationId":"12","bookingId":"4","notificationType":"PaymentSuccessful","message":"Payment of INR 7500.00 received for booking 4.","createdAt":"2026-12-17T10:30:00Z","readAt":null}],"page":0,"size":10,"total":1}
+```
+
+PaymentSuccessful acknowledges payment only. Wait for BookingConfirmed and check the current booking state. See [recovery testing](TESTING_STRATEGY.md#phase-53-notification-checks). Direct health check in Postman is GET `http://localhost:8086/actuator/health`.
+
 ## Phase 5.2 payments
 
 Use Postman through http://localhost:8540 with one Bearer CUSTOMER token. Create a new hold using the Phase 4 steps below. Save bookingId. Use a fixed fresh UUID in Idempotency-Key for each new action, and Content-Type application/json.

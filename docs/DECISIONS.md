@@ -13,6 +13,10 @@ The owner accepted the Phase 1 baseline and Q1–Q10 defaults for the classroom 
 |D5|pp. 11–18,22–24,29–31|Build Vehicle first locally under test security. Complete search after Booking. Preserve /api paths, use gateway for the integrated UI, paginate list responses and keep tokens in memory.|
 |D6|pp. 5–6,12,27,36 and user request|React with Vite, Java 21 and per-app Maven Wrapper. No global Maven, shared parent checkout requirement or automatic push.|
 
+## Phase 5.3 implementation decisions
+
+Q6 uses a persistent in-app inbox only. The single recipient is the event customer. All roles see only their own records. An omitted unread filter includes both states, true selects unread and false selects read. A conditional update preserves the first read time without a request key. The unique event ID is the deduplication record. Each notification consumer has its own group and dead-letter destination to avoid mixing failures with payment processing.
+
 ## Phase 5.2 implementation decisions
 
 - Keep the approved bookingId lookup contract for payment and invoice. Never fall back to paymentId when lookup fails because the same number can identify an unrelated booking.

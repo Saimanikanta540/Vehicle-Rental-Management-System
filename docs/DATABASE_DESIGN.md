@@ -2,6 +2,10 @@
 
 Use only the existing MySQL 8.0.40 server on localhost:3306. Each business app owns a separate schema and migration history. Integration tests use separate MySQL schemas on the same server. Use versioned Flyway migrations and Hibernate validate. The classroom verification uses root via environment variables. Use restricted runtime accounts before deployment. Never include credentials in source.
 
+## Phase 5.3 notification inbox
+
+Notification V1 creates notifications in notification_db. The CHAR(36) event_id unique key also acts as the consumer inbox. A duplicate insert leaves message, timestamps and owner unchanged. Each producer supplies event IDs globally. No additional inbox or outbox is needed. Store occurredAt as UTC created_at at microsecond precision, and set read_at with UTC_TIMESTAMP(6) only where the ID and owner match and read_at is null. The authenticated user ID and booking ID are opaque references. See [setup and queries](../README.md#notification-setup).
+
 ## Phase 5.2 time and identity
 
 Booking and Payment store UTC values in MySQL DATETIME(6). Both use `hibernate.type.java_time_use_direct_jdbc=true` for LocalDateTime. The previous JDBC UTC calendar conversion shifted the database clock forward by 5 hours 30 minutes on the local JVM. Keep UTC_TIMESTAMP(6) for deadline checks and apply UTC exactly once when exposing an instant. The correction required no row rewrites.
@@ -27,7 +31,7 @@ IDs are BIGINT, primary IDs auto-increment unless supplied. V(n) means VARCHAR(n
 |payment_db.payments|payment_id PK, booking_id U, customer_id, amount, currency, payment_method V(30), payment_status V(30), provider_ref V(100)? U, transaction_date, updated_at, version|customer_id + transaction_date, payment_status + updated_at|
 |payment_db.invoices|invoice_id PK, payment_id U FK, invoice_number V(40) U, issued_at, amount, currency|immutable original|
 |payment_db.reversals|payment_id PK/FK, state V(30), refund_ref V(100)? U, updated_at|state + updated_at|
-|notification_db.notifications|notification_id PK, user_id, booking_id, message V(500), notification_type V(50), event_id UUID U, created_at, read_at?|user_id + created_at + notification_id|
+|notification_db.notifications|notification_id PK, user_id, booking_id, message V(500), notification_type V(50), event_id UUID U, created_at, read_at?|user_id + created_at + notification_id, user_id + read_at + created_at + notification_id|
 
 Use CHAR(36) for UUIDs. Monetary columns are exact decimal throughout. Derive rental days from return minus pickup and enforce positive duration and matching total. Check paired return time and actor, return no earlier than pickup. Retire vehicles without erasing past references. Historical totals never use current rates.
 
@@ -61,6 +65,6 @@ Auth V2 adds profile_status default PENDING for existing and future accounts. Th
 
 User V1 uses the Auth ID directly. An atomic MySQL insert with a no-op duplicate-key update preserves edited values and version even if the first acknowledgement was lost. A JPA version field protects subsequent edits. Each service migrates only its own schema.
 
-- Publishers store outbox(event_id UUID PK, topic, partition_key, envelope JSON, created_at, published_at?, attempts, next_attempt_at). Index unpublished due records. Consumers store inbox(consumer, event_id, processed_at) with composite PK.
+- Publishers store outbox(event_id UUID PK, topic, partition_key, envelope JSON, created_at, published_at?, attempts, next_attempt_at). Index unpublished due records. Booking and Payment consumers store inbox(consumer, event_id, processed_at) with composite PK.
 - Mutation owners store request_keys(actor, operation, key, body_digest, resource_id?, result_status, created_at) with composite actor/operation/key PK. Store a keyed digest for sensitive bodies, never passwords or bearer tokens. Retain through retry windows. Payment uniqueness survives pruning.
 - Record privileged actions and state transitions in local audit_log(id PK, actor, action, target, previous_state?, new_state?, correlation_id, occurred_at). Index target and time. Restrict export and retention.

@@ -98,6 +98,8 @@ class SecurityConfig {
                 .pathMatchers(HttpMethod.PUT, "/api/vehicles/*/status").hasAnyRole("STAFF", "ADMIN")
                 .pathMatchers(HttpMethod.PUT, "/api/vehicles/*").hasRole("ADMIN")
                 .pathMatchers(HttpMethod.DELETE, "/api/vehicles/*").hasRole("ADMIN")
+                .pathMatchers(HttpMethod.GET, "/api/notifications").authenticated()
+                .pathMatchers(HttpMethod.PUT, "/api/notifications/{id:[0-9]+}/read").authenticated()
                 .pathMatchers(HttpMethod.POST, "/api/payments").hasRole("CUSTOMER")
                 .pathMatchers(HttpMethod.GET, "/api/payments/{id:[0-9]+}", "/api/payments/{id:[0-9]+}/invoice")
                     .hasAnyRole("CUSTOMER", "ADMIN")

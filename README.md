@@ -1,5 +1,11 @@
 # Vehicle Rental Management System
 
+**Phase 5.3 · NotificationService complete and locally verified**
+
+**All 91 regression tests passed** across five applications, including all 20 NotificationService tests. The [14 Surefire reports](docs/IMPLEMENTATION_PLAN.md#phase-53-implementation--2026-12-18) show zero failures, errors or skips. The owner verified historical event delivery, the customer inbox, read tracking, persistence, duplicate prevention and recovery through Eureka and the gateway.
+
+The persistent in-app inbox runs on 8086. Use [Notification setup](#notification-setup), then [Postman](docs/API_CONTRACTS.md#phase-53-notifications). The service subscribes to retained booking and payment events. Checkout continues during inbox downtime.
+
 **Phase 5.2 · PaymentService and Kafka integration implemented and locally verified**
 
 The owner verified checkout, confirmation, invoice retrieval, idempotency, duplicate prevention, cancellation and automatic refund. A payment committed during a Kafka outage. Its pending event published automatically after restart and BookingService confirmed the booking.
@@ -8,13 +14,13 @@ Use **bookingId** for payment and invoice lookup. For booking 4 and payment 2, u
 
 **All 70 tests passed** across [10 Surefire XML reports](docs/IMPLEMENTATION_PLAN.md#phase-52-implementation--2026-12-17), with zero failures, errors or skips. BookingService and PaymentService now map UTC database timestamps directly, preventing the previous 5½-hour shift on the local JVM. See [automated coverage and remaining live checks](docs/TESTING_STRATEGY.md#phase-52-payment-checks).
 
-PaymentService runs on 8085. Use the [setup and checks](#payment-setup) and [Postman requests](docs/API_CONTRACTS.md#phase-52-payments). The [Phase 5.1 broker](#local-kafka) is locally verified. Notification and rental operations remain future work.
+PaymentService runs on 8085. Use the [setup and checks](#payment-setup) and [Postman requests](docs/API_CONTRACTS.md#phase-52-payments). The [Phase 5.1 broker](#local-kafka) is locally verified. Rental operations remain future work.
 
 ### Phase 4 · BookingService complete and locally verified
 
 The available Maven Surefire reports confirm all 44 tests passed with zero failures, errors or skips. The project owner verified Eureka registration, routing through port 8540, customer and admin permissions, vehicle availability, quotes, booking and cancellation, automatic expiry and MySQL records. See the [Phase 4 verification record](docs/IMPLEMENTATION_PLAN.md#phase-4-verification) for concurrency results and unverified fleet recovery scenarios.
 
-Start the [seven local applications](#start-the-local-registry-and-services), then use the [Phase 4 Postman examples](docs/API_CONTRACTS.md#phase-4-booking). Reservations stay pending for up to 15 minutes unless paid, declined or cancelled.
+Start the [eight local applications](#start-the-local-registry-and-services), then use the [Phase 4 Postman examples](docs/API_CONTRACTS.md#phase-4-booking). Reservations stay pending for up to 15 minutes unless paid, declined or cancelled.
 
 ### Phase 3.4 verification
 
@@ -71,6 +77,10 @@ docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server l
 docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic payment-events.DLT --partitions 3 --replication-factor 1
 docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic refund-requests.DLT --partitions 3 --replication-factor 1
 docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic test-phase52-events --partitions 3 --replication-factor 1
+docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic booking-events.notification.DLT --partitions 3 --replication-factor 1
+docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic payment-events.notification.DLT --partitions 3 --replication-factor 1
+docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic test-phase53-events --partitions 3 --replication-factor 1
+docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic test-phase53-events.notification.DLT --partitions 3 --replication-factor 1
 docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --exclude-internal
 ```
 
@@ -98,9 +108,50 @@ docker compose stop -t 30 kafka
 docker compose up -d kafka
 ```
 
+## Notification setup
+
+Use the existing MySQL Workbench connection on localhost:3306. Run once.
+
+```sql
+CREATE DATABASE IF NOT EXISTS notification_db CHARACTER SET utf8mb4;
+CREATE DATABASE IF NOT EXISTS notification_db_test CHARACTER SET utf8mb4;
+```
+
+Check the existing [Kafka topics](#local-kafka), including both notification dead-letter topics. The broker test uses only test-phase53-events and its dead-letter topic. No offset resets or database backfills are required.
+
+In a new PowerShell terminal from the repository root, reuse your existing credentials and public certificate. Skip prompts for variables already set. The service does not need a private key or PROFILE_SERVICE_KEY.
+
+```powershell
+Set-Location backend/notification-service
+$env:DB_USERNAME = Read-Host 'MySQL username'
+$env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'MySQL password' -AsSecureString)).Password
+$env:NOTIFICATION_TEST_DB = 'notification_db_test'
+.\mvnw.cmd "-Dtest.kafka=true" clean verify
+.\mvnw.cmd spring-boot:run
+```
+
+Defaults are DB_HOST=localhost, DB_PORT=3306, KAFKA_BOOTSTRAP_SERVERS=localhost:9092, EUREKA_SERVER_URL=http://localhost:8761/eureka/ and JWT_CERTIFICATE=$HOME/.vehicle-rental/auth.cer. The test opt-in selects the isolated suite. Runtime uses notification_db. Start MySQL and Kafka first, follow the [application order](#start-the-local-registry-and-services) and restart the gateway for its new routes. Check [Postman requests](docs/API_CONTRACTS.md#phase-53-notifications).
+
+Use Workbench to check delivery, timestamps and duplicate IDs. Substitute the authenticated owner's numeric ID for 5.
+
+```sql
+USE notification_db;
+SELECT notification_id, user_id, booking_id, notification_type, message, event_id, created_at, read_at
+FROM notifications WHERE user_id = 5 ORDER BY created_at DESC, notification_id DESC LIMIT 20;
+SELECT COUNT(*) AS unread FROM notifications WHERE user_id = 5 AND read_at IS NULL;
+SELECT event_id, COUNT(*) FROM notifications GROUP BY event_id HAVING COUNT(*) > 1;
+```
+
+For [downtime recovery](docs/TESTING_STRATEGY.md#phase-53-notification-checks), run these from the repository root after restarting NotificationService.
+
+```powershell
+docker compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group notification-service-bookings-v1
+docker compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group notification-service-payments-v1
+```
+
 ## Payment setup
 
-Start MySQL on localhost:3306 and the [local Kafka broker](#local-kafka). Check the topic list including both dead-letter topics. Only the real broker test needs test-phase52-events. Use MySQL Workbench once.
+Start MySQL on localhost:3306 and the [local Kafka broker](#local-kafka). Check the topic list including payment-events.DLT and refund-requests.DLT. Only the payment broker test needs test-phase52-events. Use MySQL Workbench once.
 
 ```sql
 CREATE DATABASE IF NOT EXISTS payment_db CHARACTER SET utf8mb4;
@@ -189,11 +240,12 @@ Keep the existing MySQL server on localhost:3306, schemas, RSA files and service
 | 4 | VehicleService 8082 | `Set-Location backend/vehicle-service` then `.\mvnw.cmd spring-boot:run` |
 | 5 | BookingService 8084 | `Set-Location backend/booking-service` then `.\mvnw.cmd spring-boot:run` |
 | 6 | PaymentService 8085 | `Set-Location backend/payment-service` then `.\mvnw.cmd spring-boot:run` |
-| 7 | API Gateway 8540 | `Set-Location backend/api-gateway` then `.\mvnw.cmd spring-boot:run` |
+| 7 | NotificationService 8086 | `Set-Location backend/notification-service` then `.\mvnw.cmd spring-boot:run` |
+| 8 | API Gateway 8540 | `Set-Location backend/api-gateway` then `.\mvnw.cmd spring-boot:run` |
 
 The gateway needs only the existing public certificate at `$HOME/.vehicle-rental/auth.cer`. VehicleService and BookingService also use this certificate by default. Override its path with `JWT_CERTIFICATE` if needed. Keep private keys and the keystore password in AuthService only. Run `.\mvnw.cmd clean verify` in `backend/api-gateway` to run isolated gateway tests. No database is required for the gateway.
 
-Open the [Eureka dashboard](http://localhost:8761/) after step 1. Refresh after the clients start and look for USER-SERVICE, AUTH-SERVICE, VEHICLE-SERVICE, BOOKING-SERVICE, PAYMENT-SERVICE and API-GATEWAY marked UP at their corresponding ports. The standalone registry does not list itself. Clients default to `http://localhost:8761/eureka/`. Set `EUREKA_SERVER_URL` before starting a client only if using another trusted local registry. Never place secrets in that URL or instance metadata. The dashboard and registry are unauthenticated and loopback-only.
+Open the [Eureka dashboard](http://localhost:8761/) after step 1. Refresh after the clients start and look for USER-SERVICE, AUTH-SERVICE, VEHICLE-SERVICE, BOOKING-SERVICE, PAYMENT-SERVICE, NOTIFICATION-SERVICE and API-GATEWAY marked UP at their corresponding ports. The standalone registry does not list itself. Clients default to `http://localhost:8761/eureka/`. Set `EUREKA_SERVER_URL` before starting a client only if using another trusted local registry. Never place secrets in that URL or instance metadata. The dashboard and registry are unauthenticated and loopback-only.
 
 Use Postman for [discovery and recovery checks](docs/API_CONTRACTS.md#phase-33-discovery-checks). Registration and client caches take time to converge. The dashboard may briefly retain a stopped instance. Use the default VehicleService profile for gateway requests. Stop the gateway before running isolated unsecured fleet tests to avoid stale discovery entries.
 

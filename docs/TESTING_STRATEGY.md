@@ -21,6 +21,25 @@ Use Hyundai Creta, SUV, AP39AB1234, AVAILABLE, INR 2,500 per day. Set a test clo
 |T11 N3|Access guarded route without token then as wrong role|401 then 403, no state change|
 |T12 F8|Advance clock, staff picks up then records return|Actor and times saved, RETURNED in history, return notice and feedback option|
 
+## Phase 5.3 notification checks
+
+The [14 Surefire XML reports](IMPLEMENTATION_PLAN.md#phase-53-implementation--2026-12-18) confirm 91/91 passes across five applications, with zero failures, errors or skips. BookingService passed all 26 tests, including the 13 previously skipped MySQL cases.
+
+Follow [Notification setup](../README.md#notification-setup) for the isolated MySQL and broker opt-ins. NotificationHttpTest uses a mocked decoder and repository. NotificationConsumerTest verifies eight messages, recipients, malformed envelopes, receipt separation and propagation of temporary database errors. NotificationMySqlTest uses notification_db_test with live listeners disabled. It covers transaction rollback, replay, concurrent duplicates, event-time ordering, UTC storage, filtering, repeated reads and owner isolation.
+
+NotificationKafkaTest uses a real Spring Kafka container, isolated test topics and a mock repository. It stops the listener, publishes while offline, restarts the same group and checks replay, a sanitized dead letter and continued delivery. This verifies broker recovery separately from MySQL persistence. No test publishes to booking-events or payment-events.
+
+### Reported local verification and repeatable walkthrough
+
+The owner reported successful historical event consumption, notice generation, owner-only retrieval, pagination, unread filtering, stable read timestamps, MySQL persistence, duplicate prevention, recovery after downtime and routing through Eureka and the gateway. All 20 notification tests passed in the [XML reports](IMPLEMENTATION_PLAN.md#phase-53-implementation--2026-12-18).
+
+The automated Kafka test uses mocked storage and the MySQL tests disable live listeners. The reports do not independently demonstrate a process crash between database commit and offset acknowledgement, exhausted database retries followed by live dead-letter repair and replay, or a real VehicleReturned producer. Return handling has event-mapping coverage only.
+
+1. Start all services and wait for both consumer groups to catch up. Check [Postman](API_CONTRACTS.md#phase-53-notifications) as the booking owner. Existing notices depend on retained history.
+2. Stop only NotificationService with Ctrl+C. Create and pay a fresh booking through the gateway. Confirm checkout succeeds and GET /api/bookings/{bookingId} reaches CONFIRMED while the inbox is offline.
+3. Restart NotificationService. Check that group lag returns to zero and Workbench shows one notification per event ID. Expect BookingCreated, PaymentSuccessful and BookingConfirmed for this booking without assuming cross-topic arrival order. Verify the receipt never says confirmed.
+4. Read one notice twice and compare timestamps. Filter by unread, try another account and verify a foreign read returns 404. Restart again and confirm the same records and timestamps remain. Check cancellation and refund notices for a paid cancellation. No manual offsets or fabricated events are needed.
+
 ## Phase 5.2 payment checks
 
 Use [Payment setup](../README.md#payment-setup). PaymentHttpTest and BookingHttpTest mock persistence and JWT decoding. They exercise real local HTTP and simulated peers. EventRelayTest uses mocked storage and a failed then acknowledged Kafka send. With -Dtest.kafka=true it also runs a real broker send to test-phase52-events and reads back the exact envelope twice with separate consumers. It does not prove production group offset recovery. Database suites disable live relay, reconciliation and listener startup. PaymentMySqlTest uses real transactions with mocked Booking and Kafka. BookingMySqlTest applies records directly, including concurrent cancellation and expiry. Test schemas retain synthetic records.

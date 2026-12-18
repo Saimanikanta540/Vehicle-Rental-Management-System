@@ -1,6 +1,6 @@
 # Incremental delivery plan
 
-**Phase 5.2 complete.** All 70 automated tests passed. The gateway stays on 8540 and Jenkins on 8080.
+**Phase 5.3 notification implementation and local verification complete.** All 91 regression tests passed. The gateway stays on 8540 and Jenkins on 8080.
 
 | Phase | Work | Exit evidence |
 |---|---|---|
@@ -13,9 +13,28 @@
 |4 Booking and search · Complete|BookingService 8084, availability, fleet gates, quotes, holds, history, cancellation and expiry.|All 44 tests passed. The owner verified the booking lifecycle through the gateway and checked MySQL records.|
 |5.1 Local Kafka · Complete|One combined JVM broker and KRaft controller, persistent storage and explicit topics.|Windows client discovery, smoke round trip, restart and container recreation passed.|
 |5.2 · Complete|Payment simulator, gateway, invoice, booking settlement, Kafka, refunds and reconciliation.|70/70 automated tests passed. The owner verified checkout, refund and recovery after a Kafka outage.|
-|5.3 · Deferred|NotificationService and Q6.|No implementation in Phase 5.2.|
+|5.3 · Complete|Persistent notification inbox, owner-only API and two Kafka consumers.|91/91 regression tests passed, including 20 notification tests. The owner verified live delivery and recovery.|
 |6 Operations and React|Resolve Q7/Q8. Add staff lifecycle, admin reports and feedback. Create UI with Vite, Router, Axios, auth context and role screens.|Browser completes customer, admin and staff journeys through gateway. Returned rental appears in history with feedback. Invoice and notices visible. UI tests and production build pass.|
 |7 System verification and submission|Resolve Q9 for demo. Run full test matrix, fresh installation, failure drills and demonstration. Package evidence.|All twelve PDF cases pass with linked artifacts. Eight wrappers verify independently. No secrets in deliverables. Reproduce demo from clean checkout and review all fifteen submission items.|
+
+## Phase 5.3 implementation · 2026-12-18
+
+[Setup and SQL](../README.md#notification-setup) · [Postman](API_CONTRACTS.md#phase-53-notifications) · [Kafka groups](KAFKA_EVENTS.md#phase-53-notification-consumers) · [Recovery checks](TESTING_STRATEGY.md#phase-53-notification-checks)
+
+**Reported manual verification.** The owner verified consumption of retained Kafka events, notification generation, customer-specific retrieval, pagination, unread filtering, idempotent mark-as-read, ownership protection, MySQL persistence, duplicate prevention, downtime and catch-up, Eureka registration and gateway routing.
+
+**Automated evidence.** The 14 Surefire XML reports confirm all 91 expected cases passed across separate runs. VehicleService reports date from December 17 and the others from December 18.
+
+|Application|XML reports|Tests|Passed|Failures|Errors|Skipped|
+|---|---:|---:|---:|---:|---:|---:|
+|NotificationService|4|20|20|0|0|0|
+|PaymentService|3|18|18|0|0|0|
+|BookingService|2|26|26|0|0|0|
+|VehicleService|4|13|13|0|0|0|
+|API Gateway|1|14|14|0|0|0|
+|Total|14|91|91|0|0|0|
+
+NotificationService passed 4 HTTP, 10 event, 1 real Kafka and 5 MySQL tests. The December 18 BookingService rerun passed all 13 HTTP and 13 MySQL cases, resolving the earlier skips. See [recovery coverage and limitations](TESTING_STRATEGY.md#phase-53-notification-checks). Phase 6 has not started.
 
 ## Phase 5.2 implementation · 2026-12-17
 
@@ -37,7 +56,7 @@ Latest available Surefire XML per application on 2026-12-17, with local report t
 
 Payment passed 9 HTTP, 7 MySQL and 2 relay tests. Booking passed 13 HTTP and 13 MySQL tests. Vehicle passed 3 discovery, 3 unit, 6 integration and 1 default-security test. Gateway passed 13 tests. The XML counts match the owner's final results.
 
-The production fix maps UTC DATETIME values directly in Booking and Payment. The MySQL tests compare the stored expiry to the booking response and the invoice issue time to the payment timestamp. Both payment and invoice GET routes use bookingId. See [coverage and remaining live scenarios](TESTING_STRATEGY.md#phase-52-payment-checks). Phase 5.3 remains deferred.
+The production fix maps UTC DATETIME values directly in Booking and Payment. The MySQL tests compare the stored expiry to the booking response and the invoice issue time to the payment timestamp. Both payment and invoice GET routes use bookingId. See [coverage and remaining live scenarios](TESTING_STRATEGY.md#phase-52-payment-checks).
 
 ## Phase 5.1 verification · 2026-12-17
 
@@ -69,7 +88,7 @@ The MySQL tests confirmed one winner for conflicting requests on an empty vehicl
 
 **Unverified scenarios** include contention across separate BookingService JVMs, live maintenance or rate edits racing reservation creation, a crash during a freeze, a lost finish response and recovery after a service restart. These remain [follow-up checks](TESTING_STRATEGY.md#phase-4-booking-checks). The [security limitations](SECURITY_DESIGN.md#phase-4-booking-security) and [fleet coordination limits](ARCHITECTURE.md#phase-4-boundaries) still apply.
 
-Phase 4 deferred payment and Kafka. Phase 5.2 added payment identity, authenticated booking lookup, settlement, refunds, outbox and inbox records and Kafka delivery. Notification remains deferred.
+Phase 4 deferred payment and Kafka. Phase 5.2 added payment identity, authenticated booking lookup, settlement, refunds, outbox and inbox records and Kafka delivery. Phase 5.3 adds the notification inbox.
 
 ## Phase 3.4 verification
 

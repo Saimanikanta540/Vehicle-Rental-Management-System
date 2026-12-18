@@ -1,5 +1,9 @@
 # Authentication and authorization
 
+## Phase 5.3 inbox security
+
+The gateway and NotificationService validate AuthService RS256 tokens, including certificate key ID, issuer, audience, expiry, subject and role. Every permitted role has only its own inbox. Both read tracking and retrieval constrain the SQL lookup to the JWT subject. Foreign and missing notices return the same 404. Clients cannot supply a recipient, message or timestamp. The only anonymous service endpoint is health. No internal service key is required. Kafka producer labels and record keys are validated, but the loopback classroom broker still lacks authenticated identities, TLS and ACLs. Restrict consumer, group and dead-letter access before deploying beyond local development.
+
 ## Phase 5.2 payment security
 
 On both 8085 and 8540 the payment and invoice GET paths accept a bookingId. PaymentService checks the stored customer ID against the verified JWT subject unless the role is ADMIN. A missing payment and a different customer's payment both return 404 to avoid disclosing ownership. STAFF receives 403. The payment MySQL suite verified owner, foreign-customer and missing-record lookups. The local walkthrough verified owner access directly and through the gateway.
