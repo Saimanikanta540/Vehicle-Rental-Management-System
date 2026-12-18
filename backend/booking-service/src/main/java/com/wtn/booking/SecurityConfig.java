@@ -86,7 +86,9 @@ public class SecurityConfig {
                     return new AuthorizationDecision(supplied != null && MessageDigest.isEqual(
                         secret.getBytes(StandardCharsets.UTF_8), supplied.getBytes(StandardCharsets.UTF_8)));
                 })
-                .requestMatchers(HttpMethod.POST, "/api/bookings", "/api/bookings/quote").hasRole("CUSTOMER")
+                .requestMatchers(HttpMethod.POST, "/api/bookings", "/api/bookings/quote",
+                    "/api/bookings/{id:[0-9]+}/feedback").hasRole("CUSTOMER")
+                .requestMatchers(HttpMethod.GET, "/api/bookings/reports/summary").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/bookings").hasAnyRole("STAFF", "ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/bookings/customer/*").hasAnyRole("CUSTOMER", "ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/bookings/{id:[0-9]+}").hasAnyRole("CUSTOMER", "STAFF", "ADMIN")

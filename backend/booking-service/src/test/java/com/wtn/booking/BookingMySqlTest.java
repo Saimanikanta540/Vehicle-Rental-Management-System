@@ -391,4 +391,83 @@ class BookingMySqlTest {
         service.recordReturn(staff,first,UUID.randomUUID(),notes);
         assertEquals(Status.PICKED_UP,service.pickup(staff,second,UUID.randomUUID(),notes).bookingStatus());
     }
+
+    final Jwt admin = Jwt.withTokenValue("admin").header("alg","RS256").subject("24").claim("role","ADMIN").build();
+
+    long returnedRental() {
+        long id = confirmedToday();
+        service.pickup(staff, id, UUID.randomUUID(), notes);
+        service.recordReturn(staff, id, UUID.randomUUID(), notes);
+        authenticate(owner);
+        return id;
+    }
+
+    @Test void feedbackPersistsAndReplaysOnlyForOwner() {
+        long id = returnedRental();
+        UUID key = UUID.randomUUID();
+        var input = new FeedbackInput(json.readTree("5"), "Excellent");
+        var result = service.feedback(owner, id, key, input);
+        assertEquals(5, result.rating());
+        assertEquals("Excellent", result.comment());
+        assertEquals(result, service.feedback(owner, id, key, input));
+        conflict(() -> service.feedback(owner, id, key, new FeedbackInput(json.readTree("2"), null)));
+        conflict(() -> service.feedback(owner, id, UUID.randomUUID(), input));
+        assertEquals(result, service.get(owner, id).feedback());
+        assertEquals(result, service.history(customer, Status.RETURNED, 0, 10).items().getFirst().feedback());
+        assertEquals(result.createdAt(), jdbc.queryForObject(
+            "SELECT created_at FROM feedback WHERE booking_id=?", LocalDateTime.class, id).toInstant(ZoneOffset.UTC));
+        assertNull(service.snapshot(id).feedback());
+        authenticate(admin);
+        assertNull(service.get(admin, id).feedback());
+        assertNull(service.history(customer, null, 0, 10).items().getFirst().feedback());
+        authenticate(staff);
+        assertNull(service.get(staff, id).feedback());
+    }
+
+    @Test void concurrentFeedbackHasOneWinner() throws Exception {
+        long id = returnedRental();
+        Supplier<Integer> attempt = () -> {
+            authenticate(owner);
+            try {
+                service.feedback(owner, id, UUID.randomUUID(), new FeedbackInput(json.readTree("4"), null));
+                return 201;
+            } catch (ApiFailure ex) {
+                return ex.status;
+            }
+        };
+        assertEquals(List.of(201,409), race(List.of(attempt,attempt)).stream().sorted().toList());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM feedback WHERE booking_id=?", Integer.class, id));
+    }
+
+    @Test void summaryGroupsEffectiveStatusesAndExcludesEndDate() {
+        tx.executeWithoutResult(transaction -> {
+            transaction.setRollbackOnly();
+            long seed = Long.parseLong(create(0,3).bookingId());
+            authenticate(admin);
+            LocalDate from = LocalDate.of(8500, 1, 1);
+            LocalDate to = from.plusDays(10);
+            assertEquals(0, service.summary(from, to).total());
+            for (var status : Status.values()) {
+                jdbc.update("""
+                    INSERT INTO bookings(customer_id,vehicle_id,pickup_date,return_date,days,daily_rate,currency,
+                        total_amount,booking_status,expires_at,created_at,updated_at,version)
+                    SELECT customer_id,vehicle_id,?, ?,1,daily_rate,currency,daily_rate,?,
+                        UTC_TIMESTAMP(6)+INTERVAL 1 DAY,created_at,updated_at,0 FROM bookings WHERE booking_id=?
+                    """, from, from.plusDays(1), status.name(), seed);
+            }
+            for (var date : List.of(from.minusDays(1), to.minusDays(1), to)) {
+                jdbc.update("""
+                    INSERT INTO bookings(customer_id,vehicle_id,pickup_date,return_date,days,daily_rate,currency,
+                        total_amount,booking_status,expires_at,created_at,updated_at,version)
+                    SELECT customer_id,vehicle_id,?,?,1,daily_rate,currency,daily_rate,'PENDING_PAYMENT',
+                        UTC_TIMESTAMP(6)-INTERVAL 1 DAY,created_at,updated_at,0 FROM bookings WHERE booking_id=?
+                    """, date, date.plusDays(1), seed);
+            }
+            var summary = service.summary(from, to);
+            assertEquals(Status.values().length + 1, summary.total());
+            for (var status : Status.values()) {
+                assertEquals(status == Status.EXPIRED ? 2L : 1L, summary.counts().get(status));
+            }
+        });
+    }
 }

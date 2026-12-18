@@ -10,6 +10,7 @@ import org.hibernate.type.SqlTypes;
 @Entity
 @Table(name = "bookings")
 @SecondaryTable(name = "handovers", pkJoinColumns = @PrimaryKeyJoinColumn(name = "booking_id"))
+@SecondaryTable(name = "feedback", pkJoinColumns = @PrimaryKeyJoinColumn(name = "booking_id"))
 public class Booking {
     public enum Status { PENDING_PAYMENT, CONFIRMED, CANCELLED, EXPIRED, PICKED_UP, RETURNED }
 
@@ -42,6 +43,10 @@ public class Booking {
     @Column(table="handovers") private Long returnStaffId;
     @Column(table="handovers") private LocalDateTime returnedAt;
     @Column(table="handovers", length=500) private String returnNotes;
+
+    @Column(table="feedback") private Byte rating;
+    @Column(table="feedback", length=500) private String comment;
+    @Column(table="feedback", name="created_at") private LocalDateTime feedbackCreatedAt;
 
     protected Booking() {}
 
@@ -80,7 +85,19 @@ public class Booking {
         return view(now, false);
     }
 
+    public void submitFeedback(FeedbackInput input, LocalDateTime now) {
+        rating = (byte) input.rating().intValue();
+        comment = input.comment();
+        feedbackCreatedAt = now;
+    }
+
     public View view(LocalDateTime now, boolean staff) {
+        return view(now, staff, false);
+    }
+
+    public View view(LocalDateTime now, boolean staff, boolean owner) {
+        Feedback feedback = owner && rating != null
+            ? new Feedback(rating, comment, feedbackCreatedAt.toInstant(ZoneOffset.UTC)) : null;
         Handover handover = pickedUpAt == null ? null : new Handover(
             staff ? pickupStaffId.toString() : null, pickedUpAt.toInstant(ZoneOffset.UTC), staff ? pickupNotes : null,
             staff && returnStaffId != null ? returnStaffId.toString() : null,
@@ -89,6 +106,6 @@ public class Booking {
             ? Status.EXPIRED : bookingStatus;
         return new View(bookingId.toString(), Long.toString(customerId), Long.toString(vehicleId),
             pickupDate, returnDate, days, dailyRate.toPlainString(), currency, totalAmount.toPlainString(),
-            current, expiresAt.toInstant(ZoneOffset.UTC), paymentId == null ? null : paymentId.toString(), version, handover);
+            current, expiresAt.toInstant(ZoneOffset.UTC), paymentId == null ? null : paymentId.toString(), version, handover, feedback);
     }
 }

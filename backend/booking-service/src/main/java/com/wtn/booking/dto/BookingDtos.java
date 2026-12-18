@@ -22,9 +22,22 @@ public final class BookingDtos {
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     public record Handover(String pickupStaffId, Instant pickedUpAt, String pickupNotes,
                            String returnStaffId, Instant returnedAt, String returnNotes) {}
+    public record FeedbackInput(@NotNull tools.jackson.databind.JsonNode rating, @Size(max=500) String comment) {
+        // Reject numeric strings and fractions before Jackson can coerce them to an integer.
+        @AssertTrue(message="rating must be an integer from 1 to 5")
+        @com.fasterxml.jackson.annotation.JsonIgnore
+        public boolean isValidRating() {
+            return rating != null && rating.isIntegralNumber() && rating.canConvertToInt()
+                && rating.intValue() >= 1 && rating.intValue() <= 5;
+        }
+    }
+    public record Feedback(int rating, String comment, Instant createdAt) {}
+    public record Summary(LocalDate from, LocalDate to, long total, Map<Status,Long> counts) {}
     public record View(String bookingId, String customerId, String vehicleId, LocalDate pickupDate,
                        LocalDate returnDate, int days, String dailyRate, String currency, String totalAmount,
-                       Status bookingStatus, Instant expiresAt, String paymentId, long version, Handover handover) {}
+                       Status bookingStatus, Instant expiresAt, String paymentId, long version, Handover handover,
+                       @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                       Feedback feedback) {}
     public record Results(List<View> items, int page, int size, long total) {}
 
     public record Availability(@NotEmpty @Size(max=500) List<@NotNull @Positive Long> vehicleIds,

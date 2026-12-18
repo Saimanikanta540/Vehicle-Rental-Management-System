@@ -37,6 +37,37 @@ C customer, S staff, A admin, own means subject must match the resource. A has o
 |+ GET /notifications|Authenticated|unread? → subject's Notice page|
 |+ PUT /notifications/{id}/read|Own|empty → Notice|
 
+## Phase 6.2 feedback and summary
+
+Use Postman with `{{baseUrl}}` set to `http://localhost:8540`. Send one Bearer token per request. To check downstream enforcement, repeat authorization checks directly on port 8084. Use [startup and Workbench checks](../README.md#phase-62-setup).
+
+### Private feedback
+
+1. Booking 6 is the completed example. Preserve its feedback. For a new submission substitute a different eligible booking ID throughout. Log in as the rental owner and GET `{{baseUrl}}/api/bookings/6` with that substitution. Verify customerId matches the JWT subject, bookingStatus is RETURNED and feedback is absent.
+2. POST `{{baseUrl}}/api/bookings/6/feedback` with Content-Type application/json and Idempotency-Key set to a fresh, fixed UUID. Save that value for replay. Example body and illustrative 201 Created response with Location `/api/bookings/6` follow.
+
+```json
+{"rating":5,"comment":"Excellent rental experience"}
+```
+
+```json
+{"rating":5,"comment":"Excellent rental experience","createdAt":"2026-12-18T10:30:00Z"}
+```
+
+3. Repeat the identical request with the same key for the original 201 and timestamp. Change the body under that key for 409 KEY_REUSED. A fresh key on a reviewed booking gives 409 FEEDBACK_EXISTS. Two concurrent submissions with different keys on a fresh rental should yield one 201 and one 409.
+4. GET `{{baseUrl}}/api/bookings/6` and `{{baseUrl}}/api/bookings/customer/{{userId}}?status=RETURNED` as the owner. The matching booking includes the feedback object. Verify it is absent from staff and admin detail, operational lists and admin history. A different customer sees 404 for the detail and POST.
+5. On another eligible rental, `{"rating":1}` is valid. Use fresh keys for negative checks. Missing or non-integer rating, 0, 6, comments longer than 500 characters, supplied customerId or a missing/invalid UUID header give 400. An owned rental before return gives 409 NOT_RETURNED. An unknown ID gives 404. No token gives 401 and STAFF or ADMIN gives 403.
+
+### Admin summary
+
+GET `{{baseUrl}}/api/bookings/reports/summary?from=2026-12-01&to=2027-01-01` with an ADMIN token. Example 200 response with illustrative counts:
+
+```json
+{"from":"2026-12-01","to":"2027-01-01","total":7,"counts":{"PENDING_PAYMENT":1,"CONFIRMED":2,"CANCELLED":1,"EXPIRED":1,"PICKED_UP":0,"RETURNED":2}}
+```
+
+Compare with Workbench using the same scheduled pickup range. Include December 1, exclude January 1. A pending hold at or past its deadline counts as EXPIRED even before the sweep. The total sums the six counts from one statement. A range without bookings returns 200 with all zeros. Use an empty date range in the data, with from strictly earlier than to. Expect 400 for missing or malformed dates, 422 for equal or reversed dates, 401 without authentication and 403 for CUSTOMER or STAFF. Neither operation emits a Kafka event.
+
 ## Phase 6.1 pickup and return
 
 Use Postman through http://localhost:8540 with a single Bearer token per request. Direct BookingService checks use http://localhost:8084. Both PUTs require STAFF or ADMIN, Content-Type application/json and Idempotency-Key with a fixed UUID. Supply a JSON object. Notes are optional, up to 500 characters. Use `{}` to omit them. Never supply a staff ID, payment, status or timestamp.
@@ -116,7 +147,7 @@ Use Postman through `http://localhost:8540` with a current CUSTOMER bearer token
 4. Replay the identical request and key for the original 201. A changed body with that key or a new key for an overlapping rental returns 409. A pickup on the previous return date is allowed. GET `/api/bookings/{{bookingId}}` and GET `/api/bookings/customer/{{userId}}?page=0&size=10&status=PENDING_PAYMENT` return detail and history. Foreign customer detail or cancellation returns 404. A foreign history request returns 403. STAFF and ADMIN may GET `/api/bookings?vehicleId={{vehicleId}}&from={{pickup}}&to={{return}}` for pickup dates in [from,to). Only administrators can read another customer's history.
 5. PUT `/api/bookings/{{bookingId}}/cancel` with a separate fixed UUID in Idempotency-Key and `{"reason":"Plans changed"}` returns 200 CANCELLED to the owner or admin. Recheck availability. Let another hold expire, verify EXPIRED and retry cancellation with a new key for 409. A pending profile returns 409. An unavailable required service returns 503.
 
-The existing gateway route lb://booking-service allows only these implemented operations. Feedback and report rows in the roadmap table are future contracts. Never send the internal key through Postman.
+The existing gateway route lb://booking-service allows only these implemented operations. Never send the internal key through Postman.
 
 ## Phase 3.4 gateway
 
@@ -211,7 +242,7 @@ These discovery checks use direct service ports. Never put the internal shared k
 
 - Profile = userId, name, phone, version. Account = userId, email, role, enabled, version. Email is the login identifier. AuthService provisions profiles by synchronous REST.
 - VehicleInput = vehicleName, vehicleType, registrationNumber, pricePerDay, availabilityStatus. Vehicle adds vehicleId, currency, version. Status is AVAILABLE, MAINTENANCE or RETIRED. Retirement is admin only. Staff cannot undo retirement. Customer list defaults to AVAILABLE. Dates must appear together. Filter conflicts before pagination. Without dates show operational status only.
-- Window = vehicleId, pickupDate, returnDate. Quote adds days, dailyRate, currency, totalAmount. Booking adds to Quote bookingId, customerId, bookingStatus, expiresAt, paymentId?, version, handover? with staff IDs, times and notes. Redact internal staff notes and identifiers for customers.
+- Window = vehicleId, pickupDate, returnDate. Quote adds days, dailyRate, currency, totalAmount. Booking adds to Quote bookingId, customerId, bookingStatus, expiresAt, paymentId?, version, optional owner-only feedback and handover? with staff IDs, times and notes. Redact internal staff notes and identifiers for customers.
 - Payment = paymentId, bookingId, amount, currency, paymentMethod, paymentStatus, transactionDate, refundStatus?. Invoice = invoiceNumber, paymentId, bookingId, issuedAt, amount, currency and current refundStatus as separate metadata. Notice = notificationId, bookingId, notificationType, message, createdAt, readAt?.
 - Trim nonblank text and enforce [column limits](DATABASE_DESIGN.md), valid email, phone of 7–15 digits, positive prices and valid dates. Never accept customerId, computed totals or outcome on purchase. Use [security rules](SECURITY_DESIGN.md) for credentials.
 

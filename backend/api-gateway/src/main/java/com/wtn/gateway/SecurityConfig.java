@@ -103,7 +103,9 @@ class SecurityConfig {
                 .pathMatchers(HttpMethod.POST, "/api/payments").hasRole("CUSTOMER")
                 .pathMatchers(HttpMethod.GET, "/api/payments/{id:[0-9]+}", "/api/payments/{id:[0-9]+}/invoice")
                     .hasAnyRole("CUSTOMER", "ADMIN")
-                .pathMatchers(HttpMethod.POST, "/api/bookings", "/api/bookings/quote").hasRole("CUSTOMER")
+                .pathMatchers(HttpMethod.POST, "/api/bookings", "/api/bookings/quote",
+                    "/api/bookings/{id:[0-9]+}/feedback").hasRole("CUSTOMER")
+                .pathMatchers(HttpMethod.GET, "/api/bookings/reports/summary").hasRole("ADMIN")
                 .pathMatchers(HttpMethod.GET, "/api/bookings").hasAnyRole("STAFF", "ADMIN")
                 .pathMatchers(HttpMethod.GET, "/api/bookings/customer/*").hasAnyRole("CUSTOMER", "ADMIN")
                 .pathMatchers(HttpMethod.GET, "/api/bookings/{id:[0-9]+}").hasAnyRole("CUSTOMER", "STAFF", "ADMIN")

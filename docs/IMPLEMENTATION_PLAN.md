@@ -1,10 +1,14 @@
 # Incremental delivery plan
 
+## Phase 6.2 private feedback and admin summary
+
+**Completed December 18, 2026.** Approved Q8 covers one private rating per returned rental and an admin summary by pickup range. The [closure review](TESTING_STRATEGY.md#phase-62-checks) confirmed 114/114 tests passed across five modules with no failures, errors or skips. The owner verified booking 6, privacy, replay, report authorization and date boundaries through Postman and MySQL Workbench.
+
 ## Phase 6.1 pickup and return
 
 **Completed December 18, 2026.** The owner reported successful pickup and return for booking 6, authorization checks, idempotent retries, cancellation restrictions, MySQL persistence, notification delivery and Kafka outage recovery. The [Postman walkthrough](API_CONTRACTS.md#phase-61-pickup-and-return) covers STAFF and ADMIN handovers, retries, conflicts, customer redaction and availability. Use [startup and SQL checks](../README.md#handover-setup) and the [verification breakdown](TESTING_STRATEGY.md#phase-61-handover-checks).
 
-Review of the latest 15 Surefire XML reports confirmed 104/104 passed, including the 91-test Phase 5 baseline and 13 additional tests. Zero failures, errors or skips. This supersedes the earlier run with 38 database-dependent skips.
+Review of the Phase 6.1 Surefire XML reports confirmed 104/104 passed, including the 91-test Phase 5 baseline and 13 additional tests. Zero failures, errors or skips. This supersedes the earlier run with 38 database-dependent skips.
 
 ## Previous baseline
 
@@ -23,7 +27,8 @@ Review of the latest 15 Surefire XML reports confirmed 104/104 passed, including
 |5.2 · Complete|Payment simulator, gateway, invoice, booking settlement, Kafka, refunds and reconciliation.|70/70 automated tests passed. The owner verified checkout, refund and recovery after a Kafka outage.|
 |5.3 · Complete|Persistent notification inbox, owner-only API and two Kafka consumers.|91/91 regression tests passed, including 20 notification tests. The owner verified live delivery and recovery.|
 |6.1 Pickup and return|Implement Q7, staff handovers and return delivery.|Complete. All 104 tests passed and the owner verified the local handover and recovery checklist.|
-|Later operations and React|Resolve Q8. Add admin reports and feedback. Create UI with Vite, Router, Axios, auth context and role screens.|Browser completes customer, admin and staff journeys through gateway. Returned rental appears in history with feedback. Invoice and notices visible. UI tests and production build pass.|
+|6.2 Feedback and reports|One private rating per returned rental and admin status counts by pickup range.|Complete. Concurrent uniqueness, owner-only visibility, report boundaries and authorization verified.|
+|Later React work|Create UI with Vite, Router, Axios, auth context and role screens.|Browser completes customer, admin and staff journeys through gateway. Returned rental appears in history with feedback. Invoice and notices visible. UI tests and production build pass.|
 |7 System verification and submission|Resolve Q9 for demo. Run full test matrix, fresh installation, failure drills and demonstration. Package evidence.|All twelve PDF cases pass with linked artifacts. Eight wrappers verify independently. No secrets in deliverables. Reproduce demo from clean checkout and review all fifteen submission items.|
 
 ## Phase 5.3 implementation · 2026-12-18

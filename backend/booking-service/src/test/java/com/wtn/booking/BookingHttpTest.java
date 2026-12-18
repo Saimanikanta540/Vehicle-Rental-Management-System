@@ -264,7 +264,7 @@ class BookingHttpTest {
         when(bookings.findById(42L)).thenReturn(Optional.of(booking));
         when(booking.view(any())).thenReturn(new com.wtn.booking.dto.BookingDtos.View("42","7","1",START,
             START.plusDays(3),3,"2500.00","INR","7500.00",Booking.Status.PENDING_PAYMENT,
-            Instant.now().plusSeconds(60),null,0,null));
+            Instant.now().plusSeconds(60),null,0,null,null));
         when(bookings.confirm(42L,91L)).thenReturn(1);
         events.receive(record);
         events.receive(record);
@@ -347,5 +347,73 @@ class BookingHttpTest {
         when(bookings.existsByVehicleIdAndBookingStatus(1L,Booking.Status.PICKED_UP)).thenReturn(true);
         assertEquals(409,handover("pickup","staff","{}").statusCode());
         verify(bookings,never()).flush();
+    }
+
+    static final String FEEDBACK = "/api/bookings/42/feedback";
+    static final String REPORT = "/api/bookings/reports/summary";
+
+    @Test void feedbackRequiresCustomer() throws Exception {
+        assertEquals(401, post(FEEDBACK, null, "{}").statusCode());
+        for (String role : List.of("admin", "staff")) {
+            assertEquals(403, post(FEEDBACK, role, "{\"rating\":5}").statusCode());
+        }
+    }
+
+    @Test void feedbackRejectsInvalidFields() throws Exception {
+        for (String rating : List.of("null", "0", "6", "2.5", "\"4\"", "true", "4294967297")) {
+            assertEquals(400, post(FEEDBACK, "customer", "{\"rating\":" + rating + "}").statusCode(), rating);
+        }
+        for (String body : List.of("{}", "{\"rating\":5,\"customerId\":7}",
+                json.writeValueAsString(Map.of("rating", 3, "comment", "a".repeat(501))))) {
+            assertEquals(400, post(FEEDBACK, "customer", body).statusCode());
+        }
+    }
+
+    @Test void feedbackAllowsOmittedCommentAndRejectsDuplicates() throws Exception {
+        rental(Booking.Status.RETURNED, 91L, START, 1);
+        var result = post(FEEDBACK, "customer", "{\"rating\":1}");
+        assertEquals(201, result.statusCode(), result.body());
+        var body = json.readTree(result.body());
+        assertEquals(1, body.path("rating").intValue());
+        assertEquals("2026-12-17T18:30:00Z", body.path("createdAt").stringValue());
+        assertEquals(409, post(FEEDBACK, "customer", "{\"rating\":5}").statusCode());
+    }
+
+    @Test void feedbackRequiresOwnedReturnedBooking() throws Exception {
+        var rental = rental(Booking.Status.PICKED_UP, 91L, START, 1);
+        String body = "{\"rating\":4}";
+        assertEquals(409, post(FEEDBACK, "customer", body).statusCode());
+        ReflectionTestUtils.setField(rental, "customerId", 8L);
+        assertEquals(404, post(FEEDBACK, "customer", body).statusCode());
+        when(bookings.findById(42L)).thenReturn(Optional.empty());
+        assertEquals(404, post(FEEDBACK, "customer", body).statusCode());
+    }
+
+    HttpResponse<String> summary(String token, String query) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + REPORT + query));
+        if (token != null) request.header("Authorization", "Bearer " + token);
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test void summaryIsAdminOnlyAndIncludesZeroCounts() throws Exception {
+        String dates = "?from=2026-12-01&to=2027-01-01";
+        assertEquals(401, summary(null, dates).statusCode());
+        assertEquals(403, summary("customer", dates).statusCode());
+        assertEquals(403, summary("staff", dates).statusCode());
+        var response = summary("admin", dates);
+        assertEquals(200, response.statusCode(), response.body());
+        var body = json.readTree(response.body());
+        assertEquals(0, body.path("total").asLong(-1));
+        for (var status : Booking.Status.values()) {
+            assertEquals(0, body.path("counts").path(status.name()).asLong(-1));
+        }
+    }
+
+    @Test void summaryRequiresValidDates() throws Exception {
+        for (String query : List.of("", "?from=2026-01-01", "?to=2026-01-01", "?from=wrong&to=2026-01-01")) {
+            assertEquals(400, summary("admin", query).statusCode());
+        }
+        assertEquals(422, summary("admin", "?from=2026-01-01&to=2026-01-01").statusCode());
+        assertEquals(422, summary("admin", "?from=2026-01-02&to=2026-01-01").statusCode());
     }
 }

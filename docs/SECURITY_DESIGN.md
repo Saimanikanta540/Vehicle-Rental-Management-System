@@ -51,6 +51,8 @@ See [local key setup](../README.md#one-time-rsa-setup). Keep the keystore and sh
 |Account access, roles, reports|No|No|Yes|
 |Quote, reserve, pay, rate|Own|No|No impersonation|
 |Booking lookup|Own|Operational|All|
+|Submit and read feedback|Own returned booking only|No|No|
+|Booking summary|No|No|Yes|
 |Cancel|Own eligible|No|Eligible bookings|
 |Pickup and return|No|Yes|Yes|
 |Payment and invoice lookup|Own|No|All|

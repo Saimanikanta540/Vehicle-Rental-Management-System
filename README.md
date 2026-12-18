@@ -1,5 +1,11 @@
 # Vehicle Rental Management System
 
+**Phase 6.2 · Private feedback and admin booking summary complete**
+
+The December 18 closure review confirmed **114/114 tests passed** with zero failures, errors or skips. The owner reported successful Postman and MySQL Workbench checks for booking 6 and the admin report.
+
+Customers can submit one private rating for each returned rental. Admins can count bookings by current status for a scheduled pickup range. See [setup and Workbench queries](#phase-62-setup), [Postman requests](docs/API_CONTRACTS.md#phase-62-feedback-and-summary) and [verification evidence](docs/TESTING_STRATEGY.md#phase-62-checks).
+
 **Phase 6.1 · Pickup and return complete**
 
 The December 18 review confirmed **104/104 passed** across 15 Surefire XML reports, with zero failures, errors or skips. The project owner reported successful Postman and MySQL verification for booking 6, including pickup, return, authorization, idempotency, cancellation restrictions, persistence, notifications and Kafka outage recovery. See the [test evidence and remaining limitations](docs/TESTING_STRATEGY.md#phase-61-handover-checks).
@@ -114,6 +120,62 @@ Stop the local broker without removing data. Use the second command only when re
 docker compose stop -t 30 kafka
 docker compose up -d kafka
 ```
+
+## Phase 6.2 setup
+
+Keep MySQL, Kafka, Eureka and the existing peer services running. Stop old gateway and BookingService processes from their own terminals before rebuilding, including any duplicate gateway launchers. A running JVM can lock the executable JAR on Windows. Use the existing JWT certificate and shared service key. Run these PowerShell commands sequentially from the repository root. Only use test schemas for the test variables.
+
+```powershell
+$env:DB_USERNAME = Read-Host 'MySQL username'
+$env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'MySQL password' -AsSecureString)).Password
+$env:PROFILE_SERVICE_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'Existing shared service key' -AsSecureString)).Password
+$env:BOOKING_TEST_DB = 'booking_db_test'
+$env:VEHICLE_TEST_DB = 'vehicle_db_test'
+$env:PAYMENT_TEST_DB = 'payment_db_test'
+$env:NOTIFICATION_TEST_DB = 'notification_db_test'
+
+Set-Location backend/booking-service
+.\mvnw.cmd "-Dtest.kafka=true" clean verify
+Set-Location ../api-gateway
+.\mvnw.cmd clean verify
+Set-Location ../vehicle-service
+.\mvnw.cmd verify
+Set-Location ../payment-service
+.\mvnw.cmd "-Dtest.kafka=true" verify
+Set-Location ../notification-service
+.\mvnw.cmd "-Dtest.kafka=true" verify
+Set-Location ../..
+```
+
+Check each build before continuing. The full target is 114 tests with zero skips. Start BookingService in that terminal after successful verification. Flyway applies V4 on startup to booking_db and on integration testing to booking_db_test. No manual DDL is needed.
+
+```powershell
+java -Xms32m -Xmx256m -XX:+UseSerialGC -jar backend/booking-service/target/booking-service-0.0.1-SNAPSHOT.jar
+```
+
+Start the gateway in another terminal at the repository root after BookingService registers with Eureka. Use the existing secured configuration.
+
+```powershell
+java -Xms32m -Xmx256m -XX:+UseSerialGC -jar backend/api-gateway/target/api-gateway-0.0.1-SNAPSHOT.jar
+```
+
+Booking 6 already has feedback from the owner's verification. Preserve that record. For a fresh [Postman walkthrough](docs/API_CONTRACTS.md#phase-62-feedback-and-summary), substitute another booking ID in Workbench and Postman. Confirm ownership, RETURNED and no existing rating before submitting. Repeat the query after submission. Keep comments private.
+
+```sql
+USE booking_db;
+SELECT version, success FROM flyway_schema_history WHERE version='4';
+SELECT b.booking_id, b.customer_id, b.booking_status, f.rating, f.created_at
+FROM bookings b LEFT JOIN feedback f ON f.booking_id=b.booking_id
+WHERE b.booking_id=6;
+
+SELECT CASE WHEN booking_status='PENDING_PAYMENT' AND expires_at <= UTC_TIMESTAMP(6)
+            THEN 'EXPIRED' ELSE booking_status END AS current_status, COUNT(*) AS bookings_count
+FROM bookings
+WHERE pickup_date >= '2026-12-01' AND pickup_date < '2027-01-01'
+GROUP BY current_status;
+```
+
+The report adds zeros for missing groups. Compare the sum to total while the booking state is stable.
 
 ## Handover setup
 

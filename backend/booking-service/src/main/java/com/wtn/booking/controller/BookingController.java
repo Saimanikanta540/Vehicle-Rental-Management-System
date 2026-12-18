@@ -35,6 +35,18 @@ public class BookingController {
         return ResponseEntity.created(URI.create("/api/bookings/" + view.bookingId())).body(view);
     }
 
+    @PostMapping("/api/bookings/{id}/feedback")
+    public ResponseEntity<Feedback> feedback(@AuthenticationPrincipal Jwt jwt, @PathVariable @Positive long id,
+            @RequestHeader("Idempotency-Key") UUID key, @Valid @RequestBody FeedbackInput input) {
+        var feedback = service.feedback(jwt, id, key, input);
+        return ResponseEntity.created(URI.create("/api/bookings/" + id)).body(feedback);
+    }
+
+    @GetMapping("/api/bookings/reports/summary")
+    public Summary summary(@RequestParam LocalDate from, @RequestParam LocalDate to) {
+        return service.summary(from, to);
+    }
+
     @GetMapping("/api/bookings/{id}")
     public View get(@AuthenticationPrincipal Jwt jwt, @PathVariable @Positive long id) {
         return service.get(jwt, id);

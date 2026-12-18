@@ -21,6 +21,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -125,7 +126,43 @@ public class BookingService {
     }
 
     public View get(Jwt jwt, long id) {
-        return owned(jwt, id).view(bookings.now(), !"CUSTOMER".equals(jwt.getClaimAsString("role")));
+        boolean owner = "CUSTOMER".equals(jwt.getClaimAsString("role"));
+        return owned(jwt, id).view(bookings.now(), !owner, owner);
+    }
+
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public Feedback feedback(Jwt jwt, long id, UUID key, FeedbackInput input) {
+        var request = request(jwt, "feedback/" + id, key, input);
+        return once(request, 201, () -> {
+            var booking = lockBooking(id);
+            if (booking.customerId() != request.actor()) throw missing();
+            var now = bookings.now();
+            var current = booking.view(now, false, true);
+            if (current.bookingStatus() != Status.RETURNED) {
+                throw new ApiFailure(409, "NOT_RETURNED", "Feedback requires a returned rental");
+            }
+            if (current.feedback() != null) {
+                throw new ApiFailure(409, "FEEDBACK_EXISTS", "Feedback already submitted");
+            }
+            booking.submitFeedback(input, now);
+            bookings.flush();
+            return booking.view(now, false, true);
+        }).feedback();
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    public Summary summary(LocalDate from, LocalDate to) {
+        if (!from.isBefore(to)) throw new ApiFailure(422, "INVALID_INTERVAL", "Invalid pickup range");
+        var counts = new EnumMap<Status,Long>(Status.class);
+        for (Status status : Status.values()) counts.put(status, 0L);
+        // Mirror booking detail even when the expiry scheduler has not processed a hold yet.
+        jdbc.query("""
+            SELECT CASE WHEN booking_status='PENDING_PAYMENT' AND expires_at <= UTC_TIMESTAMP(6)
+                        THEN 'EXPIRED' ELSE booking_status END AS current_status, COUNT(*)
+            FROM bookings WHERE pickup_date >= ? AND pickup_date < ?
+            GROUP BY current_status
+            """, rs -> { counts.put(Status.valueOf(rs.getString(1)), rs.getLong(2)); }, from, to);
+        return new Summary(from, to, counts.values().stream().mapToLong(Long::longValue).sum(), counts);
     }
 
     @PreAuthorize("hasRole('ADMIN') or (hasRole('CUSTOMER') and authentication.name == #customer.toString())")
@@ -145,7 +182,9 @@ public class BookingService {
     private Results search(Long customer, Long vehicle, LocalDate from, LocalDate to, Status status, Pageable page) {
         var now = bookings.now();
         var result = bookings.search(customer, vehicle, from, to, status == null ? null : status.name(), now, page);
-        return new Results(result.map(b -> b.view(now, customer == null)).getContent(), page.getPageNumber(), page.getPageSize(),
+        boolean owner = customer != null && SecurityContextHolder.getContext().getAuthentication()
+            .getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_CUSTOMER"));
+        return new Results(result.map(b -> b.view(now, customer == null, owner)).getContent(), page.getPageNumber(), page.getPageSize(),
             result.getTotalElements());
     }
 
@@ -213,7 +252,11 @@ public class BookingService {
     }
 
     private Booking lockBooking(long id) {
-        jdbc.queryForObject("SELECT booking_id FROM bookings WHERE booking_id=? FOR UPDATE", Long.class, id);
+        try {
+            jdbc.queryForObject("SELECT booking_id FROM bookings WHERE booking_id=? FOR UPDATE", Long.class, id);
+        } catch (org.springframework.dao.EmptyResultDataAccessException absent) {
+            throw missing();
+        }
         return bookings.findById(id).orElseThrow(this::missing);
     }
 

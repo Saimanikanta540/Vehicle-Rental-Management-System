@@ -161,6 +161,18 @@ class GatewayTest {
     }
 
     @Test
+    void privateFeedbackAndAdminReports() throws Exception {
+        String feedback = "/api/bookings/6/feedback";
+        String summary = "/api/bookings/reports/summary?from=2026-12-01&to=2027-01-01";
+        assertEquals(401, send("POST", feedback, null).statusCode());
+        assertEquals(401, send("GET", summary, null).statusCode());
+        for (String role : List.of("CUSTOMER", "ADMIN", "STAFF")) {
+            assertEquals(role.equals("CUSTOMER") ? 200 : 403, send("POST", feedback, role).statusCode());
+            assertEquals(role.equals("ADMIN") ? 200 : 403, send("GET", summary, role).statusCode());
+        }
+    }
+
+    @Test
     void handoverRoutes() throws Exception {
         for (String path : List.of("/api/bookings/1/pickup", "/api/bookings/1/return")) {
             assertEquals(401, send("PUT", path, null).statusCode());

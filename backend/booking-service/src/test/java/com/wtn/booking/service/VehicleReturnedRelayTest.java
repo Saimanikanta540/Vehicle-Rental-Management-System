@@ -31,7 +31,7 @@ class VehicleReturnedRelayTest {
         var handover = new Handover("23",now.minusSeconds(60),"Private","24",now,"Private");
         LocalDate day = LocalDate.now();
         events.returned(new View("42","7","3",day,day.plusDays(1),1,"100.00","INR","100.00",
-            Status.RETURNED,now.minusSeconds(120),"91",3,handover),key);
+            Status.RETURNED,now.minusSeconds(120),"91",3,handover,null),key);
         var captured = ArgumentCaptor.forClass(String.class);
         verify(jdbc).update(contains("INTO outbox"),anyString(),eq("booking-events"),eq("42"),captured.capture());
         String body = captured.getValue();

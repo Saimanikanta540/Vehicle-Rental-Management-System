@@ -1,5 +1,24 @@
 # Verification strategy
 
+## Phase 6.2 checks
+
+**Completed December 18, 2026.** The closure review inspected all 114 individual cases and suite totals in 15 Surefire XML files written between 16:33 and 16:38 IST. No module source, test, resource or POM was newer than its earliest report. The review used the existing reports without rerunning Maven.
+
+|Module|Reports|Tests|Passed|Failures|Errors|Skipped|
+|---|---:|---:|---:|---:|---:|---:|
+|BookingService|3|44|44|0|0|0|
+|VehicleService|4|15|15|0|0|0|
+|PaymentService|3|18|18|0|0|0|
+|NotificationService|4|21|21|0|0|0|
+|API Gateway|1|16|16|0|0|0|
+|Total|15|114|114|0|0|0|
+
+The 104-case baseline gained six HTTP cases, three Booking MySQL cases and one gateway case. All 20 previously skipped Booking MySQL tests passed, including concurrent feedback with one winner, private persistence and replay, and summary grouping with elapsed holds, zero counts and both pickup boundaries. The standard gateway target contained the executable JAR with Spring Boot launcher and gateway security class, plus its original JAR after the gateway tests. The prior packaging lock did not block this build.
+
+**Owner-reported Postman and MySQL Workbench results.** The owner retrieved booking 6 as RETURNED, submitted feedback and confirmed exactly one database row. An identical retry replayed the successful response. Changed input under the same key and a duplicate under a new key were rejected. Validation rejected invalid, fractional and missing ratings, an oversized comment and a supplied customer ID. Cross-customer, ADMIN, STAFF, unauthenticated and pre-return submissions were rejected. Feedback appeared in the owner's detail and history and stayed hidden from unauthorized viewers.
+
+The owner verified that ADMIN received all six counts, their sum matched the total and the report matched MySQL. The pickup range included the start and excluded the end. A range without matches returned zeros. CUSTOMER, STAFF and unauthenticated requests were denied. Missing, malformed, equal and reversed dates were rejected. These live checks were not repeated during closure. Earlier Kafka and payment recovery limitations remain open.
+
 ## Phase 6.1 handover checks
 
 **Automated evidence.** The December 18, 2026 closure review checked suite totals and individual test cases in 15 local Surefire XML reports from 15:07 to 15:14 IST. The 91-test Phase 5 baseline plus 13 new tests matches the 104 cases found. The review used existing reports without rerunning Maven.
