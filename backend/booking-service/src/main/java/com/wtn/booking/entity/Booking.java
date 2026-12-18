@@ -9,6 +9,7 @@ import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "bookings")
+@SecondaryTable(name = "handovers", pkJoinColumns = @PrimaryKeyJoinColumn(name = "booking_id"))
 public class Booking {
     public enum Status { PENDING_PAYMENT, CONFIRMED, CANCELLED, EXPIRED, PICKED_UP, RETURNED }
 
@@ -35,6 +36,13 @@ public class Booking {
     private String reason;
     @Version private long version;
 
+    @Column(table="handovers") private Long pickupStaffId;
+    @Column(table="handovers") private LocalDateTime pickedUpAt;
+    @Column(table="handovers", length=500) private String pickupNotes;
+    @Column(table="handovers") private Long returnStaffId;
+    @Column(table="handovers") private LocalDateTime returnedAt;
+    @Column(table="handovers", length=500) private String returnNotes;
+
     protected Booking() {}
 
     public Booking(long customerId, Quote quote, LocalDateTime now, long holdMinutes) {
@@ -54,11 +62,33 @@ public class Booking {
     public long customerId() { return customerId; }
     public long vehicleId() { return vehicleId; }
 
+    public void pickup(long actor, LocalDateTime now, String notes) {
+        bookingStatus = Status.PICKED_UP;
+        pickupStaffId = actor;
+        pickedUpAt = updatedAt = now;
+        pickupNotes = notes;
+    }
+
+    public void recordReturn(long actor, LocalDateTime now, String notes) {
+        bookingStatus = Status.RETURNED;
+        returnStaffId = actor;
+        returnedAt = updatedAt = now;
+        returnNotes = notes;
+    }
+
     public View view(LocalDateTime now) {
+        return view(now, false);
+    }
+
+    public View view(LocalDateTime now, boolean staff) {
+        Handover handover = pickedUpAt == null ? null : new Handover(
+            staff ? pickupStaffId.toString() : null, pickedUpAt.toInstant(ZoneOffset.UTC), staff ? pickupNotes : null,
+            staff && returnStaffId != null ? returnStaffId.toString() : null,
+            returnedAt == null ? null : returnedAt.toInstant(ZoneOffset.UTC), staff ? returnNotes : null);
         Status current = bookingStatus == Status.PENDING_PAYMENT && !expiresAt.isAfter(now)
             ? Status.EXPIRED : bookingStatus;
         return new View(bookingId.toString(), Long.toString(customerId), Long.toString(vehicleId),
             pickupDate, returnDate, days, dailyRate.toPlainString(), currency, totalAmount.toPlainString(),
-            current, expiresAt.toInstant(ZoneOffset.UTC), paymentId == null ? null : paymentId.toString(), version);
+            current, expiresAt.toInstant(ZoneOffset.UTC), paymentId == null ? null : paymentId.toString(), version, handover);
     }
 }

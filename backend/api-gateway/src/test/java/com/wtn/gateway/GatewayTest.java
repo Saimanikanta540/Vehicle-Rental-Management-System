@@ -161,6 +161,16 @@ class GatewayTest {
     }
 
     @Test
+    void handoverRoutes() throws Exception {
+        for (String path : List.of("/api/bookings/1/pickup", "/api/bookings/1/return")) {
+            assertEquals(401, send("PUT", path, null).statusCode());
+            assertEquals(403, send("PUT", path, "CUSTOMER").statusCode());
+            assertEquals(200, send("PUT", path, "STAFF").statusCode());
+            assertEquals(200, send("PUT", path, "ADMIN").statusCode());
+        }
+    }
+
+    @Test
     void bookingRoutes() throws Exception {
         assertEquals(401, send("GET", "/api/bookings/1", null).statusCode());
         assertEquals(200, send("POST", "/api/bookings/quote", "CUSTOMER").statusCode());

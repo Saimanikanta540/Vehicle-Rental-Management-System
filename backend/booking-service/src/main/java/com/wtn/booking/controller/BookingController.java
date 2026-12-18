@@ -56,6 +56,18 @@ public class BookingController {
         return service.schedule(vehicleId, from, to, status, page, size);
     }
 
+    @PutMapping("/api/bookings/{id}/pickup")
+    public View pickup(@AuthenticationPrincipal Jwt jwt, @PathVariable @Positive long id,
+                       @RequestHeader("Idempotency-Key") UUID key, @Valid @RequestBody HandoverInput input) {
+        return service.pickup(jwt, id, key, input);
+    }
+
+    @PutMapping("/api/bookings/{id}/return")
+    public View recordReturn(@AuthenticationPrincipal Jwt jwt, @PathVariable @Positive long id,
+                             @RequestHeader("Idempotency-Key") UUID key, @Valid @RequestBody HandoverInput input) {
+        return service.recordReturn(jwt, id, key, input);
+    }
+
     @PutMapping("/api/bookings/{id}/cancel")
     public View cancel(@AuthenticationPrincipal Jwt jwt, @PathVariable @Positive long id,
                        @RequestHeader("Idempotency-Key") UUID key, @Valid @RequestBody Cancel input) {

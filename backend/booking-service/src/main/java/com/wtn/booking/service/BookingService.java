@@ -125,7 +125,7 @@ public class BookingService {
     }
 
     public View get(Jwt jwt, long id) {
-        return owned(jwt, id).view(bookings.now());
+        return owned(jwt, id).view(bookings.now(), !"CUSTOMER".equals(jwt.getClaimAsString("role")));
     }
 
     @PreAuthorize("hasRole('ADMIN') or (hasRole('CUSTOMER') and authentication.name == #customer.toString())")
@@ -145,7 +145,7 @@ public class BookingService {
     private Results search(Long customer, Long vehicle, LocalDate from, LocalDate to, Status status, Pageable page) {
         var now = bookings.now();
         var result = bookings.search(customer, vehicle, from, to, status == null ? null : status.name(), now, page);
-        return new Results(result.map(b -> b.view(now)).getContent(), page.getPageNumber(), page.getPageSize(),
+        return new Results(result.map(b -> b.view(now, customer == null)).getContent(), page.getPageNumber(), page.getPageSize(),
             result.getTotalElements());
     }
 
@@ -161,6 +161,60 @@ public class BookingService {
             events.cancelled(view, key, "REQUESTED");
             return view;
         });
+    }
+
+    @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+    public View pickup(Jwt jwt, long id, UUID key, HandoverInput input) {
+        var request = request(jwt, "pickup/" + id, key, input);
+        View previous = replay(request);
+        if (previous != null) return previous;
+
+        // Resolve the fleet snapshot before opening the transaction, then fence changes under the gate.
+        long vehicle = bookings.findById(id).orElseThrow(this::missing).vehicleId();
+        var fleet = client.vehicle(vehicle);
+        return once(request, 200, () -> {
+            gates.allocate(vehicle, fleet.version());
+            var booking = lockBooking(id);
+            var now = bookings.now();
+            var current = booking.view(now);
+            if (current.bookingStatus() != Status.CONFIRMED || current.paymentId() == null) {
+                throw new ApiFailure(409, "NOT_CONFIRMED", "Pickup requires a confirmed paid booking");
+            }
+            if (!current.pickupDate().equals(now.atOffset(ZoneOffset.UTC).atZoneSameInstant(BUSINESS_ZONE).toLocalDate())) {
+                throw new ApiFailure(409, "PICKUP_DATE", "Pickup is allowed only on the scheduled date");
+            }
+            if (!"AVAILABLE".equals(fleet.availabilityStatus())
+                    || bookings.existsByVehicleIdAndBookingStatus(vehicle, Status.PICKED_UP)) {
+                throw new ApiFailure(409, "NOT_AVAILABLE", "Vehicle is unavailable or already out");
+            }
+            booking.pickup(request.actor(), now, input.notes());
+            bookings.flush();
+            return booking.view(now, true);
+        });
+    }
+
+    @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+    public View recordReturn(Jwt jwt, long id, UUID key, HandoverInput input) {
+        var request = request(jwt, "return/" + id, key, input);
+        long vehicle = bookings.findById(id).orElseThrow(this::missing).vehicleId();
+        return once(request, 200, () -> {
+            gates.lockExisting(vehicle);
+            var booking = lockBooking(id);
+            var now = bookings.now();
+            if (booking.view(now).bookingStatus() != Status.PICKED_UP) {
+                throw new ApiFailure(409, "NOT_PICKED_UP", "Return requires a picked-up booking");
+            }
+            booking.recordReturn(request.actor(), now, input.notes());
+            bookings.flush();
+            View view = booking.view(now, true);
+            events.returned(view, key);
+            return view;
+        });
+    }
+
+    private Booking lockBooking(long id) {
+        jdbc.queryForObject("SELECT booking_id FROM bookings WHERE booking_id=? FOR UPDATE", Long.class, id);
+        return bookings.findById(id).orElseThrow(this::missing);
     }
 
     @Scheduled(fixedDelay = 30000)

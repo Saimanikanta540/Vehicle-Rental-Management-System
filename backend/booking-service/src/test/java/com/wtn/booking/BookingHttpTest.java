@@ -2,6 +2,7 @@ package com.wtn.booking;
 
 import com.sun.net.httpserver.HttpServer;
 import com.wtn.booking.entity.Booking;
+import com.wtn.booking.dto.BookingDtos.Quote;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.test.util.ReflectionTestUtils;
 import com.wtn.booking.repository.BookingRepository;
@@ -263,12 +264,88 @@ class BookingHttpTest {
         when(bookings.findById(42L)).thenReturn(Optional.of(booking));
         when(booking.view(any())).thenReturn(new com.wtn.booking.dto.BookingDtos.View("42","7","1",START,
             START.plusDays(3),3,"2500.00","INR","7500.00",Booking.Status.PENDING_PAYMENT,
-            Instant.now().plusSeconds(60),null,0));
+            Instant.now().plusSeconds(60),null,0,null));
         when(bookings.confirm(42L,91L)).thenReturn(1);
         events.receive(record);
         events.receive(record);
         verify(bookings).confirm(42L,91L);
         verify(jdbc).update(contains("INTO outbox"),anyString(),eq("booking-events"),eq("42"),
             contains("BookingConfirmed"));
+    }
+
+    HttpResponse<String> handover(String action, String token, String body) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/bookings/42/" + action))
+            .header("Content-Type","application/json").header("Idempotency-Key",UUID.randomUUID().toString())
+            .PUT(HttpRequest.BodyPublishers.ofString(body));
+        if (token != null) request.header("Authorization","Bearer " + token);
+        return client.send(request.build(),HttpResponse.BodyHandlers.ofString());
+    }
+
+    Booking rental(Booking.Status status, Long payment, LocalDate day, long vehicle) {
+        var now = LocalDateTime.of(2026,12,17,18,30); // Midnight in Kolkata
+        var quote = new Quote(Long.toString(vehicle),day,day.plusDays(1),1,"2500.00","INR","2500.00");
+        var rental = new Booking(7,quote,now,15);
+        ReflectionTestUtils.setField(rental,"bookingId",42L);
+        ReflectionTestUtils.setField(rental,"paymentId",payment);
+        ReflectionTestUtils.setField(rental,"bookingStatus",status);
+        when(bookings.findById(42L)).thenReturn(Optional.of(rental));
+        when(bookings.now()).thenReturn(now);
+        doAnswer(i -> ((TransactionCallback<?>)i.getArgument(0)).doInTransaction(null)).when(tx).execute(any());
+        return rental;
+    }
+
+    @Test void onlyStaffAndAdminCanHandleVehicles() throws Exception {
+        for (String action : List.of("pickup","return")) {
+            assertEquals(401,handover(action,null,"{}").statusCode());
+            assertEquals(403,handover(action,"customer","{}").statusCode());
+            assertEquals(404,handover(action,"staff","{}").statusCode());
+            assertEquals(400,handover(action,"admin","{\"staffId\":99}").statusCode());
+            assertEquals(400,handover(action,"staff","{\"notes\":\"" + "x".repeat(501) + "\"}").statusCode());
+        }
+    }
+
+    @Test void paidPickupAtLocalMidnightAndReturnProtectNotes() throws Exception {
+        var rental = rental(Booking.Status.CONFIRMED,91L,LocalDate.of(2026,12,18),1);
+        var pickup = handover("pickup","staff","{\"notes\":\"Private\"}");
+        assertEquals(200,pickup.statusCode(),pickup.body());
+        assertTrue(pickup.body().contains("PICKED_UP"));
+        assertTrue(pickup.body().contains("2026-12-17T18:30:00Z"));
+        assertTrue(pickup.body().contains("Private"));
+        assertEquals(409,handover("pickup","staff","{}").statusCode());
+        var result = handover("return","admin","{}");
+        assertEquals(200,result.statusCode(),result.body());
+        assertTrue(result.body().contains("RETURNED"));
+        assertEquals(409,handover("return","staff","{}").statusCode());
+        var customer = json.writeValueAsString(rental.view(bookings.now()));
+        assertTrue(customer.contains("returnedAt"));
+        assertFalse(customer.contains("Private") || customer.contains("StaffId"));
+        verify(jdbc).update(contains("INTO outbox"),anyString(),eq("booking-events"),eq("42"),
+            contains("VehicleReturned"));
+    }
+
+    @Test void rejectsUnpaidAndInvalidTransitions() throws Exception {
+        for (var status : List.of(Booking.Status.PENDING_PAYMENT,Booking.Status.CANCELLED,
+                Booking.Status.EXPIRED,Booking.Status.RETURNED,Booking.Status.CONFIRMED)) {
+            rental(status,null,LocalDate.of(2026,12,18),1);
+            assertEquals(409,handover("pickup","staff","{}").statusCode());
+            assertEquals(409,handover("return","admin","{}").statusCode());
+        }
+        verify(bookings,never()).flush();
+    }
+
+    @Test void rejectsEarlyLateBlockedOrAlreadyOut() throws Exception {
+        var today = LocalDate.of(2026,12,18);
+        for (var day : List.of(today.minusDays(1), today.plusDays(1))) {
+            rental(Booking.Status.CONFIRMED,91L,day,1);
+            assertEquals(409,handover("pickup","admin","{}").statusCode());
+        }
+        for (long vehicle : List.of(2L,3L)) {
+            rental(Booking.Status.CONFIRMED,91L,today,vehicle);
+            assertEquals(409,handover("pickup","staff","{}").statusCode());
+        }
+        rental(Booking.Status.CONFIRMED,91L,today,1);
+        when(bookings.existsByVehicleIdAndBookingStatus(1L,Booking.Status.PICKED_UP)).thenReturn(true);
+        assertEquals(409,handover("pickup","staff","{}").statusCode());
+        verify(bookings,never()).flush();
     }
 }

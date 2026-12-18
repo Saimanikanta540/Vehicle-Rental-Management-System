@@ -26,9 +26,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+    "spring.kafka.listener.auto-startup=false",
     "eureka.client.enabled=${test.eureka:false}",
     "spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration"})
 class VehicleDiscoveryTest {
+    @MockitoBean org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Test
     void registrationSettings(@Autowired Environment env, @Autowired DiscoveryClient discovery,
                               @LocalServerPort int localPort) {

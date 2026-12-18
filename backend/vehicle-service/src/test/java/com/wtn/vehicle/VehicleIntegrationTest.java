@@ -17,11 +17,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @EnabledIfEnvironmentVariable(named = "VEHICLE_TEST_DB", matches = "vehicle_db_test")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+    "spring.kafka.listener.auto-startup=false",
     "eureka.client.enabled=false",
     "spring.datasource.url=jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/vehicle_db_test"})
 @ActiveProfiles("local")
 class VehicleIntegrationTest {
     @LocalServerPort int port;
+    @Autowired com.wtn.vehicle.service.VehicleReturnConsumer returns;
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper json;
     final HttpClient client = HttpClient.newHttpClient();
@@ -135,5 +137,26 @@ class VehicleIntegrationTest {
             () -> jdbc.update(sql, registration + "X", 0, "AVAILABLE"));
         assertThrows(org.springframework.dao.DataAccessException.class,
             () -> jdbc.update(sql, registration + "Y", 12, "RETIRED"));
+    }
+
+    @Test void replayAndOlderReturnsCannotReopenRetiredVehicle() throws Exception {
+        String path = create();
+        String vehicle = path.substring(1);
+        call("DELETE",path,"",204,"If-Match","\"0\"");
+        var recent = returned(vehicle,"72","2026-12-18T10:00:00Z");
+        returns.receive(recent);
+        returns.receive(recent);
+        returns.receive(returned(vehicle,"71","2026-12-17T10:00:00Z"));
+        assertEquals(72L,jdbc.queryForObject("SELECT booking_id FROM last_returns WHERE vehicle_id=?",Long.class,vehicle));
+        assertEquals("RETIRED",jdbc.queryForObject("SELECT availability_status FROM vehicles WHERE vehicle_id=?",String.class,vehicle));
+    }
+
+    private org.apache.kafka.clients.consumer.ConsumerRecord<String,String> returned(String vehicle,String booking,String time) {
+        var event = """
+            {"eventId":"%s","eventType":"VehicleReturned","producer":"booking-service","schemaVersion":1,
+             "correlationId":"%s","aggregateId":"%s","aggregateVersion":3,"occurredAt":"%s",
+             "data":{"bookingId":"%s","customerId":"7","vehicleId":"%s","returnedAt":"%s"}}
+            """.formatted(UUID.randomUUID(),UUID.randomUUID(),booking,time,booking,vehicle,time);
+        return new org.apache.kafka.clients.consumer.ConsumerRecord<>("test-phase53-events",0,0,booking,event);
     }
 }

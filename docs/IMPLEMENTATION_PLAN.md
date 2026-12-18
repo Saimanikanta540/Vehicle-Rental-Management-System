@@ -1,5 +1,13 @@
 # Incremental delivery plan
 
+## Phase 6.1 pickup and return
+
+**Completed December 18, 2026.** The owner reported successful pickup and return for booking 6, authorization checks, idempotent retries, cancellation restrictions, MySQL persistence, notification delivery and Kafka outage recovery. The [Postman walkthrough](API_CONTRACTS.md#phase-61-pickup-and-return) covers STAFF and ADMIN handovers, retries, conflicts, customer redaction and availability. Use [startup and SQL checks](../README.md#handover-setup) and the [verification breakdown](TESTING_STRATEGY.md#phase-61-handover-checks).
+
+Review of the latest 15 Surefire XML reports confirmed 104/104 passed, including the 91-test Phase 5 baseline and 13 additional tests. Zero failures, errors or skips. This supersedes the earlier run with 38 database-dependent skips.
+
+## Previous baseline
+
 **Phase 5.3 notification implementation and local verification complete.** All 91 regression tests passed. The gateway stays on 8540 and Jenkins on 8080.
 
 | Phase | Work | Exit evidence |
@@ -14,7 +22,8 @@
 |5.1 Local Kafka · Complete|One combined JVM broker and KRaft controller, persistent storage and explicit topics.|Windows client discovery, smoke round trip, restart and container recreation passed.|
 |5.2 · Complete|Payment simulator, gateway, invoice, booking settlement, Kafka, refunds and reconciliation.|70/70 automated tests passed. The owner verified checkout, refund and recovery after a Kafka outage.|
 |5.3 · Complete|Persistent notification inbox, owner-only API and two Kafka consumers.|91/91 regression tests passed, including 20 notification tests. The owner verified live delivery and recovery.|
-|6 Operations and React|Resolve Q7/Q8. Add staff lifecycle, admin reports and feedback. Create UI with Vite, Router, Axios, auth context and role screens.|Browser completes customer, admin and staff journeys through gateway. Returned rental appears in history with feedback. Invoice and notices visible. UI tests and production build pass.|
+|6.1 Pickup and return|Implement Q7, staff handovers and return delivery.|Complete. All 104 tests passed and the owner verified the local handover and recovery checklist.|
+|Later operations and React|Resolve Q8. Add admin reports and feedback. Create UI with Vite, Router, Axios, auth context and role screens.|Browser completes customer, admin and staff journeys through gateway. Returned rental appears in history with feedback. Invoice and notices visible. UI tests and production build pass.|
 |7 System verification and submission|Resolve Q9 for demo. Run full test matrix, fresh installation, failure drills and demonstration. Package evidence.|All twelve PDF cases pass with linked artifacts. Eight wrappers verify independently. No secrets in deliverables. Reproduce demo from clean checkout and review all fifteen submission items.|
 
 ## Phase 5.3 implementation · 2026-12-18
@@ -34,7 +43,7 @@
 |API Gateway|1|14|14|0|0|0|
 |Total|14|91|91|0|0|0|
 
-NotificationService passed 4 HTTP, 10 event, 1 real Kafka and 5 MySQL tests. The December 18 BookingService rerun passed all 13 HTTP and 13 MySQL cases, resolving the earlier skips. See [recovery coverage and limitations](TESTING_STRATEGY.md#phase-53-notification-checks). Phase 6 has not started.
+NotificationService passed 4 HTTP, 10 event, 1 real Kafka and 5 MySQL tests. The December 18 BookingService rerun passed all 13 HTTP and 13 MySQL cases, resolving the earlier skips. See [recovery coverage and limitations](TESTING_STRATEGY.md#phase-53-notification-checks).
 
 ## Phase 5.2 implementation · 2026-12-17
 
@@ -154,7 +163,7 @@ From backend/vehicle-service run db/setup.sql as administrator, grant the classr
 - Started `java -jar target/vehicle-service-0.0.1-SNAPSHOT.jar --spring.profiles.active=local` on 127.0.0.1:8082. An isolated MySQL 8.0.40 process on 3308 hosted vehicle_db and vehicle_db_test. Flyway V1 and Hibernate validation succeeded. MySQL 8.4 remains untested.
 - Health reported UP. Replayed the eight [collection](../backend/vehicle-service/postman/VehicleService.postman_collection.json) requests via an HTTP harness, without running the Postman GUI. Create 201, duplicate 409, search/read/update/status 200, retirement 204 and retired detail 200. MySQL CLI confirmed version 3 and retirement timestamp.
 - No service credentials were supplied for the existing MySQL instance. The temporary instance is separate. The Unix wrapper reported Maven 3.9.11 under Git Bash on Windows. Native Linux was not tested.
-- Phase 3.4 adds JWT checks, actor-specific request keys and role restrictions. Audit records remain planned. Phase 4 adds date conflicts, fleet freezes and change recovery. Last returns remain future work. No event processing exists yet.
+- Phase 3.4 adds JWT checks, actor-specific request keys and role restrictions. Audit records remain planned. Phase 4 adds date conflicts, fleet freezes and change recovery. Phase 6.1 adds last-return processing.
 
 ## Local demonstration topology
 

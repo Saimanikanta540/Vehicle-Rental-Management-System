@@ -1,5 +1,26 @@
 # Verification strategy
 
+## Phase 6.1 handover checks
+
+**Automated evidence.** The December 18, 2026 closure review checked suite totals and individual test cases in 15 local Surefire XML reports from 15:07 to 15:14 IST. The 91-test Phase 5 baseline plus 13 new tests matches the 104 cases found. The review used existing reports without rerunning Maven.
+
+|Module|Tests|Passed|Failed|Errors|Skipped|
+|---|---:|---:|---:|---:|---:|
+|BookingService|35|35|0|0|0|
+|VehicleService|15|15|0|0|0|
+|NotificationService|21|21|0|0|0|
+|PaymentService|18|18|0|0|0|
+|API Gateway|15|15|0|0|0|
+|Total|104|104|0|0|0|
+
+HTTP and unit checks covered operator access, transition guards, local date boundaries, active possession and redaction. Booking tested a simulated failed send followed by publication to the real isolated test topic with mocked storage. Notification tested return consumption with a real broker and mocked persistence.
+
+The latest reports include all 38 previously skipped database-dependent tests. Coverage includes concurrent pickup and return, rollback and retry, overdue possession, cancellation restrictions, availability after return, UTC persistence, one notice per replayed return and protection against stale vehicle updates.
+
+**Owner-reported manual verification.** The owner completed the Postman and MySQL Workbench checklist for booking 6, including CONFIRMED → PICKED_UP → RETURNED, role enforcement, idempotent replay, cancellation rejection after pickup, persisted handover details, notification delivery and Kafka outage recovery. These live observations were not independently repeated during closure.
+
+**Recovery retest.** For a controlled outage exercise after pickup, stop Kafka with `docker compose stop kafka`, return the vehicle and check RETURNED plus an unpublished outbox row. Run `docker compose start kafka` and verify eventual publication, one notice and the latest return with fleet status unchanged. Do not delete volumes. Advanced crash and dead-letter scenarios below remain open.
+
 Each service first passes wrapper verification with JUnit and Mockito for domain rules, controller/security tests and isolated integration tests using disposable MySQL and Kafka where applicable. Avoid substituting an in-memory database for locking tests. Use fixed clocks and synthetic accounts. Use Postman exclusively for manual REST checks against [API contracts](API_CONTRACTS.md) and validate event examples against producer and consumer fixtures. Run Postman collections and browser UI flows only after component checks.
 
 ## Required demonstration matrix (p. 34)
@@ -33,7 +54,7 @@ NotificationKafkaTest uses a real Spring Kafka container, isolated test topics a
 
 The owner reported successful historical event consumption, notice generation, owner-only retrieval, pagination, unread filtering, stable read timestamps, MySQL persistence, duplicate prevention, recovery after downtime and routing through Eureka and the gateway. All 20 notification tests passed in the [XML reports](IMPLEMENTATION_PLAN.md#phase-53-implementation--2026-12-18).
 
-The automated Kafka test uses mocked storage and the MySQL tests disable live listeners. The reports do not independently demonstrate a process crash between database commit and offset acknowledgement, exhausted database retries followed by live dead-letter repair and replay, or a real VehicleReturned producer. Return handling has event-mapping coverage only.
+The automated Kafka test uses mocked storage and the MySQL tests disable live listeners. The reports do not independently demonstrate a process crash between database commit and offset acknowledgement, exhausted database retries followed by live dead-letter repair and replay, or full return delivery through both persistent consumers.
 
 1. Start all services and wait for both consumer groups to catch up. Check [Postman](API_CONTRACTS.md#phase-53-notifications) as the booking owner. Existing notices depend on retained history.
 2. Stop only NotificationService with Ctrl+C. Create and pay a fresh booking through the gateway. Confirm checkout succeeds and GET /api/bookings/{bookingId} reaches CONFIRMED while the inbox is offline.

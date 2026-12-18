@@ -10,6 +10,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query(value = "SELECT UTC_TIMESTAMP(6)", nativeQuery = true)
     LocalDateTime now();
 
+    boolean existsByVehicleIdAndBookingStatus(long vehicleId, Booking.Status bookingStatus);
+
     String ACTIVE = """
         (booking_status IN ('CONFIRMED','PICKED_UP')
           OR (booking_status='PENDING_PAYMENT' AND expires_at > UTC_TIMESTAMP(6)))

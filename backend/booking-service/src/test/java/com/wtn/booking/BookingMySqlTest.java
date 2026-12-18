@@ -33,6 +33,9 @@ import static org.mockito.Mockito.*;
     "spring.datasource.url=jdbc:mysql://localhost:3306/booking_db_test"})
 class BookingMySqlTest {
     @Autowired BookingService service;
+    @Autowired org.springframework.transaction.support.TransactionTemplate tx;
+    final Jwt staff = Jwt.withTokenValue("staff").header("alg","RS256").subject("23").claim("role","STAFF").build();
+    final HandoverInput notes = new HandoverInput("Checked keys");
     @Autowired BookingEvents events;
     @Autowired JsonMapper json;
     final long payment = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
@@ -58,7 +61,7 @@ class BookingMySqlTest {
 
     void authenticate(Jwt jwt) {
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt,
-            List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER"))));
+            List.of(new SimpleGrantedAuthority("ROLE_" + jwt.getClaimAsString("role")))));
     }
 
     @BeforeEach void setup() {
@@ -280,5 +283,112 @@ class BookingMySqlTest {
         assertEquals(1,count(id,"BookingExpired"));
         assertEquals(1,count(id,"RefundRequested"));
         assertEquals(0,count(id,"BookingConfirmed"));
+    }
+
+    long confirmedToday() {
+        authenticate(owner);
+        long id = Long.parseLong(create(-5,-2).bookingId());
+        events.receive(event(id,"PaymentSuccessful","7500.00"));
+        authenticate(staff);
+        return id;
+    }
+
+    @Test void handoverReplayHistoryAndRelease() {
+        long id = confirmedToday();
+        var pickupKey = UUID.randomUUID();
+        var pickup = service.pickup(staff,id,pickupKey,notes);
+        assertEquals(Status.PICKED_UP,pickup.bookingStatus());
+        assertEquals("23",pickup.handover().pickupStaffId());
+        assertEquals(2,pickup.version());
+        assertEquals(pickup,service.pickup(staff,id,pickupKey,notes));
+        conflict(() -> service.pickup(staff,id,pickupKey,new HandoverInput("Different")));
+        authenticate(owner);
+        conflict(() -> service.cancel(owner,id,UUID.randomUUID(),new Cancel("Already out")));
+        assertNull(service.get(owner,id).handover().pickupNotes());
+        var dates = new Availability(List.of(vehicle),start.minusDays(5),start.minusDays(2));
+        assertTrue(service.unavailable(dates).contains(vehicle));
+        authenticate(staff);
+        var returnKey = UUID.randomUUID();
+        var result = service.recordReturn(staff,id,returnKey,notes);
+        assertEquals(Status.RETURNED,result.bookingStatus());
+        assertEquals(3,result.version());
+        assertEquals(result,service.recordReturn(staff,id,returnKey,notes));
+        assertEquals(result,service.get(staff,id));
+        assertTrue(service.unavailable(dates).isEmpty());
+        assertEquals(1,count(id,"VehicleReturned"));
+        var event = json.readTree(jdbc.queryForObject("""
+            SELECT envelope FROM outbox WHERE topic='booking-events' AND partition_key=?
+            AND envelope->>'$.eventType'='VehicleReturned'
+            """,String.class,Long.toString(id)));
+        assertEquals(returnKey.toString(),event.path("correlationId").stringValue());
+        assertEquals(result.version(),event.path("aggregateVersion").longValue());
+        assertEquals(result.handover().returnedAt(),Instant.parse(event.path("data").path("returnedAt").stringValue()));
+        assertEquals(result.handover().pickedUpAt(),jdbc.queryForObject(
+            "SELECT picked_up_at FROM handovers WHERE booking_id=?",LocalDateTime.class,id).toInstant(ZoneOffset.UTC));
+        assertEquals(result.handover().returnedAt(),jdbc.queryForObject(
+            "SELECT returned_at FROM handovers WHERE booking_id=?",LocalDateTime.class,id).toInstant(ZoneOffset.UTC));
+        authenticate(owner);
+        var history = service.history(customer,Status.RETURNED,0,10).items().getFirst();
+        assertEquals(result.handover().returnedAt(),history.handover().returnedAt());
+        assertNull(history.handover().returnStaffId());
+        assertNull(history.handover().returnNotes());
+    }
+
+    @Test void concurrentPickupAndReturnHaveOneWinnerEach() throws Exception {
+        long id = confirmedToday();
+        for (boolean pickup : List.of(true,false)) {
+            Supplier<Integer> attempt = () -> {
+                authenticate(staff);
+                try {
+                    if (pickup) service.pickup(staff,id,UUID.randomUUID(),notes);
+                    else service.recordReturn(staff,id,UUID.randomUUID(),notes);
+                    return 200;
+                } catch (ApiFailure ex) {
+                    return ex.status;
+                }
+            };
+            assertEquals(List.of(200,409),race(List.of(attempt,attempt)).stream().sorted().toList());
+        }
+        assertEquals(1,count(id,"VehicleReturned"));
+        assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM handovers WHERE booking_id=?",Integer.class,id));
+    }
+
+    @Test void rolledBackReturnLeavesRentalOutAndCanRetry() {
+        long id = confirmedToday();
+        service.pickup(staff,id,UUID.randomUUID(),notes);
+        var key = UUID.randomUUID();
+        tx.executeWithoutResult(status -> {
+            service.recordReturn(staff,id,key,notes);
+            assertEquals(1,count(id,"VehicleReturned"));
+            status.setRollbackOnly();
+        });
+        assertEquals(Status.PICKED_UP,service.snapshot(id).bookingStatus());
+        assertNull(service.snapshot(id).handover().returnedAt());
+        assertEquals(0,count(id,"VehicleReturned"));
+        service.recordReturn(staff,id,key,notes);
+        assertEquals(1,count(id,"VehicleReturned"));
+    }
+
+    @Test void overdueVehicleBlocksSecondHandoverUntilActualReturn() {
+        long first = confirmedToday();
+        service.pickup(staff,first,UUID.randomUUID(),notes);
+        // Advance only this test rental's dates to simulate yesterday's missed return.
+        jdbc.update("""
+            UPDATE bookings SET pickup_date=pickup_date-INTERVAL 4 DAY, return_date=return_date-INTERVAL 4 DAY
+            WHERE booking_id=?
+            """,first);
+        assertFalse(free());
+        // A later confirmed booking can already exist when the previous renter overruns.
+        jdbc.update("""
+            INSERT INTO bookings(customer_id,vehicle_id,pickup_date,return_date,days,daily_rate,currency,total_amount,
+                booking_status,payment_id,expires_at,created_at,updated_at,version)
+            SELECT customer_id,vehicle_id,pickup_date+INTERVAL 4 DAY,return_date+INTERVAL 4 DAY,days,daily_rate,
+                currency,total_amount,'CONFIRMED',?,expires_at,created_at,updated_at,1
+            FROM bookings WHERE booking_id=?
+            """,payment+1,first);
+        long second = jdbc.queryForObject("SELECT booking_id FROM bookings WHERE payment_id=?",Long.class,payment+1);
+        conflict(() -> service.pickup(staff,second,UUID.randomUUID(),notes));
+        service.recordReturn(staff,first,UUID.randomUUID(),notes);
+        assertEquals(Status.PICKED_UP,service.pickup(staff,second,UUID.randomUUID(),notes).bookingStatus());
     }
 }

@@ -1,5 +1,11 @@
 # Vehicle Rental Management System
 
+**Phase 6.1 · Pickup and return complete**
+
+The December 18 review confirmed **104/104 passed** across 15 Surefire XML reports, with zero failures, errors or skips. The project owner reported successful Postman and MySQL verification for booking 6, including pickup, return, authorization, idempotency, cancellation restrictions, persistence, notifications and Kafka outage recovery. See the [test evidence and remaining limitations](docs/TESTING_STRATEGY.md#phase-61-handover-checks).
+
+BookingService records staff handovers. VehicleService consumes returns without changing operational status. NotificationService uses its existing return handler. See [setup and SQL](#handover-setup), [Postman](docs/API_CONTRACTS.md#phase-61-pickup-and-return) and [test results](docs/IMPLEMENTATION_PLAN.md#phase-61-pickup-and-return).
+
 **Phase 5.3 · NotificationService complete and locally verified**
 
 **All 91 regression tests passed** across five applications, including all 20 NotificationService tests. The [14 Surefire reports](docs/IMPLEMENTATION_PLAN.md#phase-53-implementation--2026-12-18) show zero failures, errors or skips. The owner verified historical event delivery, the customer inbox, read tracking, persistence, duplicate prevention and recovery through Eureka and the gateway.
@@ -14,7 +20,7 @@ Use **bookingId** for payment and invoice lookup. For booking 4 and payment 2, u
 
 **All 70 tests passed** across [10 Surefire XML reports](docs/IMPLEMENTATION_PLAN.md#phase-52-implementation--2026-12-17), with zero failures, errors or skips. BookingService and PaymentService now map UTC database timestamps directly, preventing the previous 5½-hour shift on the local JVM. See [automated coverage and remaining live checks](docs/TESTING_STRATEGY.md#phase-52-payment-checks).
 
-PaymentService runs on 8085. Use the [setup and checks](#payment-setup) and [Postman requests](docs/API_CONTRACTS.md#phase-52-payments). The [Phase 5.1 broker](#local-kafka) is locally verified. Rental operations remain future work.
+PaymentService runs on 8085. Use the [setup and checks](#payment-setup) and [Postman requests](docs/API_CONTRACTS.md#phase-52-payments). The [Phase 5.1 broker](#local-kafka) is locally verified. Pickup and return are covered in Phase 6.1.
 
 ### Phase 4 · BookingService complete and locally verified
 
@@ -77,6 +83,7 @@ docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server l
 docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic payment-events.DLT --partitions 3 --replication-factor 1
 docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic refund-requests.DLT --partitions 3 --replication-factor 1
 docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic test-phase52-events --partitions 3 --replication-factor 1
+docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic booking-events.DLT --partitions 3 --replication-factor 1
 docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic booking-events.notification.DLT --partitions 3 --replication-factor 1
 docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic payment-events.notification.DLT --partitions 3 --replication-factor 1
 docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic test-phase53-events --partitions 3 --replication-factor 1
@@ -107,6 +114,54 @@ Stop the local broker without removing data. Use the second command only when re
 docker compose stop -t 30 kafka
 docker compose up -d kafka
 ```
+
+## Handover setup
+
+Use the existing MySQL schemas, credentials, PROFILE_SERVICE_KEY, public certificate, Eureka and Kafka broker. No new credentials or schemas. With Docker running, use the [local Kafka commands](#local-kafka) to ensure booking-events.DLT exists. The existing booking-events topic carries the return. Use test-phase53-events and its test dead-letter topic for broker tests only.
+
+Stop older gateway, vehicle and booking JVMs before replacing them. Keep the secured default profile. In separate PowerShell terminals with the [existing credentials](#booking-setup), start from the repository root. Run builds sequentially. Let Flyway apply Vehicle V2 and Booking V3. Do not alter existing migrations. The packaged JAR commands avoid keeping Maven launchers in memory.
+
+```powershell
+Set-Location backend/vehicle-service
+$env:VEHICLE_TEST_DB = 'vehicle_db_test'
+.\mvnw.cmd verify
+java -Xms32m -Xmx256m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -jar target/vehicle-service-0.0.1-SNAPSHOT.jar
+```
+
+```powershell
+Set-Location backend/booking-service
+$env:BOOKING_TEST_DB = 'booking_db_test'
+.\mvnw.cmd "-Dtest.kafka=true" verify
+java -Xms32m -Xmx256m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -jar target/booking-service-0.0.1-SNAPSHOT.jar
+```
+
+```powershell
+Set-Location backend/api-gateway
+.\mvnw.cmd verify
+java -Xms32m -Xmx256m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -jar target/api-gateway-0.0.1-SNAPSHOT.jar
+```
+
+Use the [normal startup order](#start-the-local-registry-and-services) for other applications. Payment and Notification production code is unchanged. For their regression suites use [payment setup](#payment-setup) and [notification setup](#notification-setup). Complete the [Postman walkthrough](docs/API_CONTRACTS.md#phase-61-pickup-and-return). Then run these read-only checks in Workbench. Replace 42 with the test booking ID.
+
+```sql
+SET @booking = 42;
+USE booking_db;
+SELECT booking_id, vehicle_id, booking_status, payment_id, version FROM bookings WHERE booking_id=@booking;
+SELECT * FROM handovers WHERE booking_id=@booking;
+SELECT event_id, partition_key, envelope, attempts, published_at FROM outbox
+WHERE topic='booking-events' AND partition_key=CAST(@booking AS CHAR)
+  AND envelope->>'$.eventType'='VehicleReturned';
+
+USE vehicle_db;
+SELECT r.vehicle_id, r.booking_id, r.returned_at, v.availability_status
+FROM last_returns r JOIN vehicles v ON v.vehicle_id=r.vehicle_id WHERE r.booking_id=@booking;
+
+USE notification_db;
+SELECT notification_id, user_id, message, event_id, created_at FROM notifications
+WHERE booking_id=@booking AND notification_type='VehicleReturned';
+```
+
+Expect one handover and one return event. After delivery compare the event ID to the notice and the actual UTC return time to last_returns. Only the latest return per vehicle remains in that projection.
 
 ## Notification setup
 

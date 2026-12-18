@@ -9,7 +9,13 @@
 
 Provision the topics explicitly using the [Kafka CLI](../README.md#local-kafka). Automatic creation is disabled. New groups start at the earliest retained offsets. Existing groups resume committed positions. No manual resets, synthetic history or cross-schema backfills. Events that expired from broker retention cannot be reconstructed by this service.
 
-The two listeners validate the v1 envelope, declared producer, bookingId record key, aggregate identity, version and required data below. customerId becomes user_id. The event name becomes notification_type and occurredAt becomes created_at. PaymentSuccessful is a receipt only. BookingConfirmed alone communicates final confirmation. A delayed BookingCreated describes the original payment deadline. Always check Booking for the latest state. VehicleReturned is accepted for compatibility. Its producer is deferred.
+The two listeners validate the v1 envelope, declared producer, bookingId record key, aggregate identity, version and required data below. customerId becomes user_id. The event name becomes notification_type and occurredAt becomes created_at. PaymentSuccessful is a receipt only. BookingConfirmed alone communicates final confirmation. A delayed BookingCreated describes the original payment deadline. Always check Booking for the latest state. BookingService now produces VehicleReturned.
+
+## Return delivery
+
+The RETURNED transition and v1 booking-events outbox row commit together. The relay publishes after commit using the decimal bookingId as key and the updated booking version as aggregateVersion. Data contains bookingId, customerId, vehicleId and the actual UTC returnedAt. An outage leaves the event pending for retry. No pickup event is needed.
+
+Notification uses its existing event deduplication. Vehicle's independent vehicle-service-returns-v1 group ignores other known booking events and commits an inbox entry with the last_returns update. Only newer returns replace the most recent timestamp. No fleet status is written. Vehicle uses booking-events.DLT for failed delivery, separate from Notification's dead letters.
 
 The unique event_id on notifications deduplicates concurrent inserts and replay without a second inbox table. A record is acknowledged after the repository transaction commits. Temporary failures retry after 1, 5 and 30 seconds. Invalid inputs go directly to the service-specific dead-letter topic. Wait for broker acknowledgement of the sanitized ID, source topic, partition, offset and error before advancing. Notification emits no business events and needs no outbox. Automated broker checks use only test-phase53-events and test-phase53-events.notification.DLT.
 

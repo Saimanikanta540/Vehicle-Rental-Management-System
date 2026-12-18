@@ -43,6 +43,10 @@ public class BookingEvents {
             "currency", b.currency(), "expiresAt", b.expiresAt().toString()));
     }
 
+    void returned(View b, UUID correlation) {
+        lifecycle(b, correlation, "VehicleReturned", Map.of("returnedAt", b.handover().returnedAt().toString()));
+    }
+
     void cancelled(View b, UUID correlation, String reason) {
         lifecycle(b, correlation, "BookingCancelled", Map.of("reasonCode", reason));
         if (b.paymentId() != null) refund(b, b.paymentId(), correlation, "CANCELLED");

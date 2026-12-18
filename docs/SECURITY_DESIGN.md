@@ -1,5 +1,9 @@
 # Authentication and authorization
 
+## Handover access
+
+Gateway and BookingService require STAFF or ADMIN for both pickup and return. BookingService also enforces method authorization. Only notes are accepted in the handover body. The authenticated JWT subject identifies the operator and server time determines actual handover times. Customer detail and history expose timestamps only. Staff identifiers and notes stay in operational views and are excluded from Kafka.
+
 ## Phase 5.3 inbox security
 
 The gateway and NotificationService validate AuthService RS256 tokens, including certificate key ID, issuer, audience, expiry, subject and role. Every permitted role has only its own inbox. Both read tracking and retrieval constrain the SQL lookup to the JWT subject. Foreign and missing notices return the same 404. Clients cannot supply a recipient, message or timestamp. The only anonymous service endpoint is health. No internal service key is required. Kafka producer labels and record keys are validated, but the loopback classroom broker still lacks authenticated identities, TLS and ACLs. Restrict consumer, group and dead-letter access before deploying beyond local development.

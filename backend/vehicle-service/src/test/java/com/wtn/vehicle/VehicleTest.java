@@ -17,6 +17,28 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class VehicleTest {
     @Test
+    void onlyValidNewReturnsUpdateTheLastReturn() {
+        var jdbc = mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        var consumer = new VehicleReturnConsumer(jdbc, tools.jackson.databind.json.JsonMapper.builder().build());
+        String body = """
+            {"eventId":"%s","eventType":"VehicleReturned","producer":"booking-service","schemaVersion":1,
+             "correlationId":"%s","aggregateId":"42","aggregateVersion":3,"occurredAt":"2026-12-18T12:00:00Z",
+             "data":{"bookingId":"42","customerId":"7","vehicleId":"3","returnedAt":"2026-12-18T12:00:00Z"}}
+            """.formatted(java.util.UUID.randomUUID(), java.util.UUID.randomUUID());
+        consumer.receive(new org.apache.kafka.clients.consumer.ConsumerRecord<>("test-phase53-events",0,0,"42",
+            body.replace("VehicleReturned","BookingConfirmed")));
+        assertThrows(IllegalArgumentException.class, () -> consumer.receive(
+            new org.apache.kafka.clients.consumer.ConsumerRecord<>("test-phase53-events",0,0,"3",body)));
+        verifyNoInteractions(jdbc);
+        var record = new org.apache.kafka.clients.consumer.ConsumerRecord<>("test-phase53-events",0,0,"42",body);
+        when(jdbc.update(contains("INTO inbox"),anyString(),anyString())).thenReturn(1,0);
+        consumer.receive(record);
+        consumer.receive(record);
+        verify(jdbc).update(contains("INTO last_returns"),any(Object[].class));
+        verify(jdbc,never()).update(contains("UPDATE vehicles"),any(Object[].class));
+    }
+
+    @Test
     void datedSearchFiltersBeforePagination() {
         var fleet = mock(FleetCoordinator.class);
         var repository = mock(VehicleRepository.class);

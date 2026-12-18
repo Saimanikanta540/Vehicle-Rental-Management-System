@@ -107,6 +107,8 @@ class SecurityConfig {
                 .pathMatchers(HttpMethod.GET, "/api/bookings").hasAnyRole("STAFF", "ADMIN")
                 .pathMatchers(HttpMethod.GET, "/api/bookings/customer/*").hasAnyRole("CUSTOMER", "ADMIN")
                 .pathMatchers(HttpMethod.GET, "/api/bookings/{id:[0-9]+}").hasAnyRole("CUSTOMER", "STAFF", "ADMIN")
+                .pathMatchers(HttpMethod.PUT, "/api/bookings/{id:[0-9]+}/pickup", "/api/bookings/{id:[0-9]+}/return")
+                    .hasAnyRole("STAFF", "ADMIN")
                 .pathMatchers(HttpMethod.PUT, "/api/bookings/*/cancel").hasAnyRole("CUSTOMER", "ADMIN")
                 .anyExchange().denyAll())
             .oauth2ResourceServer(resource -> resource.jwt(jwt ->

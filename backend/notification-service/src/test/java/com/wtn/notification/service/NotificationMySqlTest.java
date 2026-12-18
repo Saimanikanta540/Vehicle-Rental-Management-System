@@ -118,4 +118,14 @@ class NotificationMySqlTest {
         assertEquals(404,assertThrows(ApiFailure.class,() -> service.read(other,Long.MAX_VALUE)).status);
         assertNull(repository.findByNotificationIdAndUserId(id,user).orElseThrow().view().readAt());
     }
+
+    @Test void replayOfReturnProducesOneNoticeForOwner() {
+        var record = new ConsumerRecord<>("test-phase53-events",0,0,"42",
+            envelope("VehicleReturned",UUID.randomUUID(),user));
+        consumer.booking(record);
+        consumer.booking(record);
+        var inbox = service.inbox(owner,null,0,20);
+        assertEquals(1,inbox.total());
+        assertEquals("VehicleReturned",inbox.items().getFirst().notificationType());
+    }
 }

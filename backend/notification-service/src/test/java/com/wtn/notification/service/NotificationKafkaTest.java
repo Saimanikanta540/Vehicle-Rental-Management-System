@@ -34,10 +34,11 @@ class NotificationKafkaTest {
         properties.setGroupId("test-phase53-" + UUID.randomUUID());
         properties.setAckMode(ContainerProperties.AckMode.RECORD);
         UUID first = UUID.randomUUID(), bad = UUID.randomUUID(), offline = UUID.randomUUID();
+        UUID returned = UUID.randomUUID();
         properties.setMessageListener((MessageListener<String,String>) record -> {
             // Ignore records retained from other test runs.
             if (record.value().contains(first.toString()) || record.value().contains(bad.toString())
-                    || record.value().contains(offline.toString())) listener.booking(record);
+                    || record.value().contains(offline.toString()) || record.value().contains(returned.toString())) listener.booking(record);
         });
         var container = new KafkaMessageListenerContainer<>(new DefaultKafkaConsumerFactory<>(settings,
             new StringDeserializer(),new StringDeserializer()),properties);
@@ -53,9 +54,12 @@ class NotificationKafkaTest {
             var retained = envelope("BookingCancelled",offline,7);
             send(kafka,retained);
             send(kafka,retained);
+            send(kafka,envelope("VehicleReturned",returned,7));
             container.start();
             verify(repository,timeout(30000).times(2)).deliver(eq(7L),eq(42L),eq("BookingCancelled"),
                 anyString(),eq(offline.toString()),any());
+            verify(repository,timeout(10000)).deliver(eq(7L),eq(42L),eq("VehicleReturned"),
+                eq("Vehicle return recorded for booking 42."),eq(returned.toString()),any());
             verify(repository,never()).deliver(anyLong(),anyLong(),anyString(),anyString(),eq(bad.toString()),any());
             try (var reader = new KafkaConsumer<String,String>(settings,new StringDeserializer(),new StringDeserializer())) {
                 var partitions = reader.partitionsFor(DLT).stream().map(p -> new TopicPartition(DLT,p.partition())).toList();

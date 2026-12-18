@@ -37,6 +37,28 @@ C customer, S staff, A admin, own means subject must match the resource. A has o
 |+ GET /notifications|Authenticated|unread? → subject's Notice page|
 |+ PUT /notifications/{id}/read|Own|empty → Notice|
 
+## Phase 6.1 pickup and return
+
+Use Postman through http://localhost:8540 with a single Bearer token per request. Direct BookingService checks use http://localhost:8084. Both PUTs require STAFF or ADMIN, Content-Type application/json and Idempotency-Key with a fixed UUID. Supply a JSON object. Notes are optional, up to 500 characters. Use `{}` to omit them. Never supply a staff ID, payment, status or timestamp.
+
+1. Sign in as CUSTOMER. Follow [booking](#phase-4-booking) with pickup set to **today in Asia/Kolkata** and return tomorrow or later. Save bookingId. Before paying, verify the staff pickup below returns 409. Pay via [checkout](#phase-52-payments). Poll GET `/api/bookings/{{bookingId}}` until CONFIRMED with paymentId. Use fresh keys for each distinct operation.
+2. Switch to a STAFF or ADMIN token. PUT `/api/bookings/{{bookingId}}/pickup` with a fresh UUID.
+
+```json
+{"notes":"Keys handed to customer"}
+```
+
+Expect 200 PICKED_UP, an incremented version and handover.pickupStaffId, pickedUpAt and pickupNotes. Verify replay with the same key and body returns the original response. A changed body under that key or duplicate pickup under a new key returns 409. A customer cancellation after pickup also returns 409.
+3. PUT `/api/bookings/{{bookingId}}/return` with another UUID and the staff or admin token.
+
+```json
+{"notes":"Keys received"}
+```
+
+Expect 200 RETURNED with the original pickup plus returnStaffId, returnedAt and returnNotes. Repeat with the same key for the original response, then a new key for 409. An early or late return uses the actual server time without new charges.
+4. Switch back to CUSTOMER. GET `/api/bookings/{{bookingId}}` and GET `/api/bookings/customer/{{userId}}?status=RETURNED`. Check timestamps and absence of staff IDs and notes. GET `/api/notifications` for the return notice. Recheck dated vehicle availability subject to fleet and other reservation constraints. Compare [Workbench records](../README.md#handover-setup).
+5. For both PUTs expect 401 without a token, 403 as CUSTOMER, 404 for unknown booking, 400 for malformed input and 409 for a state or pickup-day conflict. Test an early pickup on a confirmed future booking. A frozen, stale or unavailable vehicle blocks pickup. Fleet lookup outages return 503. No pickup occurs on a failed check.
+
 ## Phase 5.3 notifications
 
 Use Postman with one Bearer token through http://localhost:8540 or directly at http://localhost:8086. The JWT subject selects the inbox for CUSTOMER, STAFF and ADMIN. There is no user selector. Both requests use an empty body.
@@ -94,7 +116,7 @@ Use Postman through `http://localhost:8540` with a current CUSTOMER bearer token
 4. Replay the identical request and key for the original 201. A changed body with that key or a new key for an overlapping rental returns 409. A pickup on the previous return date is allowed. GET `/api/bookings/{{bookingId}}` and GET `/api/bookings/customer/{{userId}}?page=0&size=10&status=PENDING_PAYMENT` return detail and history. Foreign customer detail or cancellation returns 404. A foreign history request returns 403. STAFF and ADMIN may GET `/api/bookings?vehicleId={{vehicleId}}&from={{pickup}}&to={{return}}` for pickup dates in [from,to). Only administrators can read another customer's history.
 5. PUT `/api/bookings/{{bookingId}}/cancel` with a separate fixed UUID in Idempotency-Key and `{"reason":"Plans changed"}` returns 200 CANCELLED to the owner or admin. Recheck availability. Let another hold expire, verify EXPIRED and retry cancellation with a new key for 409. A pending profile returns 409. An unavailable required service returns 503.
 
-The existing gateway route lb://booking-service allows only these implemented operations. Pickup, return, feedback and report rows in the roadmap table are future contracts. Never send the internal key through Postman.
+The existing gateway route lb://booking-service allows only these implemented operations. Feedback and report rows in the roadmap table are future contracts. Never send the internal key through Postman.
 
 ## Phase 3.4 gateway
 
