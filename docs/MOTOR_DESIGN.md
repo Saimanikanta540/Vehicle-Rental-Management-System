@@ -31,9 +31,11 @@ Local Latin variable WOFF2 files come from Fontsource CDN ([Inter](https://cdn.j
 
 The [shared UI](../vehicle-rental-ui/src/components/ui) includes primary, secondary, tertiary, destructive and icon buttons with disabled and busy states, numeric and dot badges, text statuses, four alert tones, plain and raised cards, labeled input states, native standard and confirmation dialogs, scrollable tables and controlled underline or segmented tabs. Use tabs for panels only. ThemeToggle, LoadingSpinner, Skeleton and EmptyState support the [temporary showcase](../README.md#react-frontend).
 
-Information uses the primary tint. Hover follows Stitch's 90% opacity for primary actions. Pressed opacity of 80% is a local interaction choice. The structural border is only 1.30:1 light and 1.35:1 dark against the surface. Inputs use secondary text color for stronger boundaries. Disabled buttons use full-strength text on the border fill for readability. Lucide replaces reference glyphs.
+Information uses the primary tint. Hover follows Stitch's 90% opacity for primary actions. Pressed opacity is locally set to 85% for dark tertiary text contrast. The structural border is only 1.30:1 light and 1.35:1 dark against the surface. Inputs use secondary text color for stronger boundaries. Disabled buttons use full-strength text on the border fill for readability. Lucide replaces reference glyphs.
 
 ## Layout references
+
+6.3.4.5 rechecked the native MOTOR system and both HTML variants of C01, C02, C04, C05, C10, A01, A02, A07, S01, S04 and S05 using the IDs below. Below 26rem, workspace account controls show a Lucide user icon with the account name retained for assistive technology. See [verification evidence](TESTING_STRATEGY.md#phase-6345-foundation-verification) for measured geometry and limits.
 
 Phase 6.3.4.3 used native Stitch HTML in both themes for C01–C05, C09, C10, C13, C14, A01, A02, A04–A07 and S01–S06. See the exact IDs below.
 

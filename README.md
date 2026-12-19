@@ -2,6 +2,8 @@
 
 ## React frontend
 
+Phase 6.3.4 is implemented and verified, awaiting manual review and approval. See [results and limits](docs/TESTING_STRATEGY.md#phase-6345-foundation-verification) and the [customer handoff](docs/IMPLEMENTATION_PLAN.md#phase-635-handoff-planning-only). Phase 6.3.5 has not started.
+
 MOTOR has routed placeholders and standalone development previews. From the repository root with Node 24 and npm installed, run these PowerShell commands (use `npm.cmd` if PowerShell blocks npm.ps1).
 
 ```powershell
@@ -15,7 +17,7 @@ npm run dev
 
 Open http://localhost:5173 and try Vehicles, Back, Forward, /register and an unknown URL. Signed-out requests for /vehicles, /admin and /staff should reach /login. Login and registration forms are deferred. Authenticated scenarios currently use test fixtures only.
 
-During development only, open http://localhost:5173/dev/showcase and use Preview to switch between components and layouts. Workspace Account and Sign Out here change local presentation only. Resize to 390, 768, 1280 and 1440 px. Check mobile navigation, Tab, Escape, focus return and Skip to content. Reload to verify the saved theme. The selector resets to the showcase. Production builds show Page not found at this path.
+During development only, open http://localhost:5173/dev/showcase and use Preview to switch between components and layouts. Workspace Account and Sign Out here change local presentation only. Check both themes at 320, 390, 768, 1024, 1280 and 1440 px. Open mobile navigation and widen to desktop. The drawer should close and main should receive focus. Check the compact Account button, Tab, Escape, focus return and Skip to content. Reload to verify the saved theme. The selector resets to the showcase. Production builds show Page not found at this path.
 
 In the showcase, check Typography and Colors. Try arrow keys, Home and End on tabs. Open each dialog, tab through its controls and press Escape to return focus. Check the Empty table panel, fields and alerts. Vite stops on a port conflict. Press Q and Enter to quit. Use `npm run test:watch` for interactive tests or `npm run preview` after building for a local production preview.
 

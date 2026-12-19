@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Menu } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import Button from '../components/ui/Button'
@@ -43,6 +43,16 @@ export function Navigation({ label, items, active, onNavigate, destinations, ver
 export function MobileNavigation({ title, items, active, onNavigate, onSignOut }) {
   const [open, setOpen] = useState(false)
   const id = useId()
+
+  useEffect(() => {
+    if (!open) return
+    // A hidden modal still makes the desktop page inert.
+    function closeHiddenDrawer() {
+      if (!document.getElementById(id)?.getClientRects().length) setOpen(false)
+    }
+    window.addEventListener('resize', closeHiddenDrawer)
+    return () => window.removeEventListener('resize', closeHiddenDrawer)
+  }, [open, id])
 
   return (
     <>

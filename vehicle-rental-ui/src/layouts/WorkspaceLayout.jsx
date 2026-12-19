@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import { BarChart3, CalendarCheck, CalendarDays, Car, CarFront, ChevronDown, LayoutDashboard, Users } from 'lucide-react'
+import { BarChart3, CalendarCheck, CalendarDays, Car, CarFront, ChevronDown, CircleUserRound, LayoutDashboard, Users } from 'lucide-react'
 import ThemeToggle from '../components/ui/ThemeToggle'
 import { BrandLogo, MobileNavigation, Navigation, SkipLink } from './Navigation'
 
@@ -35,8 +35,9 @@ function AccountMenu({ shortcut, onNavigate, onSignOut, accountLabel = 'Account'
       <button ref={trigger} type="button" aria-expanded={open} aria-controls={id}
         className="label-md flex min-h-10 items-center gap-2 rounded-md border border-border bg-surface-elevated px-3 hover:bg-background"
         onClick={() => setOpen(!open)}>
-        <span className="max-w-24 truncate sm:max-w-48">{accountLabel}</span>
-        <ChevronDown size={16} aria-hidden />
+        <CircleUserRound size={18} aria-hidden className="min-[26rem]:hidden" />
+        <span className="max-[26rem]:sr-only max-w-24 truncate sm:max-w-48">{accountLabel}</span>
+        <ChevronDown size={16} aria-hidden className="max-[26rem]:hidden" />
       </button>
       <div id={id} hidden={!open} className="panel raised absolute right-0 top-full mt-2 w-52 p-1">
         <button type="button" className="w-full rounded-md p-3 text-left hover:bg-primary-tint"

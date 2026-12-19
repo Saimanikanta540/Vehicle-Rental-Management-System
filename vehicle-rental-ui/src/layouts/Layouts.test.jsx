@@ -21,6 +21,27 @@ function navigation(name) {
   return within(screen.getByRole('navigation', { name }))
 }
 
+function mockDrawer(toggle) {
+  const dialog = document.getElementById(toggle.getAttribute('aria-controls'))
+  dialog.showModal = () => { dialog.open = true }
+  dialog.close = () => { dialog.open = false }
+  return dialog
+}
+
+test('resize keeps a visible drawer open and releases a hidden modal', async () => {
+  const user = await preview('admin')
+  const trigger = screen.getByRole('button', { name: 'Open navigation' })
+  const drawer = mockDrawer(trigger)
+  await user.click(trigger)
+  drawer.getClientRects = () => [new DOMRect()]
+  fireEvent.resize(window)
+  expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  drawer.getClientRects = () => []
+  fireEvent.resize(window)
+  expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  expect(drawer).not.toHaveAttribute('open')
+})
+
 test('public browsing previews sign in and supports returning to the public header', async () => {
   const user = await preview('public')
   expect(screen.getByRole('banner')).toHaveTextContent('Register')
@@ -77,9 +98,7 @@ test('account disclosure closes on Escape and returns focus', async () => {
 test.each(['public', 'customer', 'admin', 'staff'])('%s mobile navigation opens and cancels', async name => {
   const user = await preview(name)
   const toggle = screen.getByRole('button', { name: 'Open navigation' })
-  const dialog = document.getElementById(toggle.getAttribute('aria-controls'))
-  dialog.showModal = () => { dialog.open = true }
-  dialog.close = () => { dialog.open = false }
+  const dialog = mockDrawer(toggle)
   await user.click(toggle)
   expect(toggle).toHaveAttribute('aria-expanded', 'true')
   expect(navigation('Mobile navigation').getAllByRole('button').length).toBeGreaterThan(1)

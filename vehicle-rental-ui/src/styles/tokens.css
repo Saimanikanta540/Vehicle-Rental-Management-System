@@ -40,7 +40,7 @@
   --shadow-panel: 0 4px 16px rgb(20 21 24 / 6%);
   --focus: var(--primary);
   --hover: 0.9;
-  --active: 0.8;
+  --active: 0.85;
   --disabled: var(--border);
   --state-change: 120ms;
   --enter: 200ms;

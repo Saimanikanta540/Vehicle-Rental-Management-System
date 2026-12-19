@@ -6,7 +6,7 @@
 
 ### Phase 6.3.4 foundation
 
-**6.3.4.4 implemented on 19 December 2026.** Routed placeholders, in-memory sessions and Gateway client passed [frontend checks](TESTING_STRATEGY.md#phase-6344-routing-and-sessions). No live authentication or backend verification. Await owner verification and explicit approval before 6.3.4.5. Authorize, implement and verify each checkpoint separately.
+**6.3.4 implemented and verified on 19 December 2026, awaiting owner walkthrough and final approval.** See [foundation evidence](TESTING_STRATEGY.md#phase-6345-foundation-verification). Live integration remains pending. Phase 6.3.5 has not started and needs explicit approval.
 
 6.3.4.1 initialization used the Vite React JavaScript template. Node 24.14.0 and npm 11.5.2 passed installation, clean `npm ci`, lint, one Vitest/jsdom render test, production build and dependency audit (zero reported vulnerabilities). The strict localhost server returned HTTP 200 on 5173. Headless Chrome rendered all three lines with Tailwind layout and typography and no console errors. The server exited normally. No API or backend integration was tested.
 
@@ -25,6 +25,23 @@ Direct versions from [package-lock.json](../vehicle-rental-ui/package-lock.json)
 | 6.3.4.5 | Foundation testing and visual verification | Record clean install, passing tests, build and both-theme comparisons including focus and responsive behavior. |
 
 Run `npm ci`, `npm test` and `npm run build` when the respective scripts and lockfile exist. Customer integration (6.3.5), operational workspaces (6.4) and final integration (7) follow separate approvals. Before submission, resolve the [F2 review](REQUIREMENTS.md#submission-review) and verify the PDF p. 34 demonstration cases and pp. 35–36 deliverables.
+
+### Phase 6.3.5 handoff (planning only)
+
+Use the [screen IDs and operation keys](MOTOR_DESIGN.md#operation-index) with [Gateway contracts](API_CONTRACTS.md). For future live checks assume Eureka, Gateway 8540, the participating services' MySQL schemas and Auth for a valid customer session. The table lists functional dependencies beyond that base. Include Kafka for event delivery and any required consumer startup. Keep manual REST checks in Postman.
+
+| Order and deferred work | Screens and operations | Live dependencies and decision points |
+|---|---|---|
+| 1 Public landing, login and registration | C01, C04–05 · L R | Static landing needs none. Auth for login, User for profile provisioning. Handle CREATED/PENDING. Return paths currently drop queries and fragments. Preserve only approved, validated search and rental-date intent when adding these flows. |
+| 2 Marketplace and details | C02–03 · V D | Vehicle, plus Booking for availability by date. Verify image rights and mapping before using local assets. |
+| 3 Quote and create | C06 · Q B | Booking and Vehicle. Use server pricing, reconcile conflicts and reuse the creation key only for identical retries. |
+| 4 Simulated payment and confirmation | C07–08 · Pay P I | Payment, Booking, Kafka. Wait for Booking confirmation, reconcile uncertain results and rebook after definitive failure. |
+| 5 History, details and cancellation | C09–10 · H I Cancel D P | Booking for history and cancellation, Vehicle for details, Payment and Kafka for refund reconciliation. |
+| 6 Invoice and private feedback | C11–12 · Invoice I Feedback | Payment for receipts and Booking for rental state and feedback. Add Vehicle or User only for supported enrichment. |
+| 7 Profile and polling | C14, C13 · U Edit N Read | User for versioned edits, Notification for inbox and reads, Kafka and producers for new events. |
+| 8 Integrated customer journey | C01–14 · all above | All six services and Kafka. Verify live CORS, ownership, expiration, asynchronous outcomes and responsive visuals. Introduce Playwright at approved browser integration. |
+
+Administrator and staff features, deployment and production visual comparison remain deferred. Known-ID lookup does not satisfy a complete account directory. Review mandatory F2 against Project.pdf pp. 2, 18 and 21 before submission.
 
 ## Phase 6.2 private feedback and admin summary
 

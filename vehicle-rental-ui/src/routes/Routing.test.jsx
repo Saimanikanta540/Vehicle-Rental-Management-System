@@ -6,7 +6,7 @@ import AuthProvider from '../context/AuthProvider'
 import ThemeProvider from '../context/ThemeProvider'
 import { parseSession, useAuth } from '../context/auth'
 import { rejection, response, token } from '../test/session'
-import { permittedDestination } from './catalog'
+import { permittedDestination, sections } from './catalog'
 
 function mount(path, restricted = '/') {
   const fixture = {}
@@ -171,6 +171,27 @@ test('protected 401 invalidates the matching session', async () => {
   await act(async () => { await expect(client.get('/vehicles')).rejects.toMatchObject({ status: 401 }) })
   expect(inspect().status).toBe('expired')
   expect(screen.getByText('Session expired')).toBeVisible()
+})
+
+test.each(['CUSTOMER', 'ADMIN', 'STAFF'])('%s catalogue requires login and restores each page', async role => {
+  for (const [pattern, title] of sections[role]) {
+    const path = pattern.replace(/:\w+/, '42')
+    const { inspect, authenticate, unmount } = mount(path)
+    expect(inspect().location.pathname).toBe('/login')
+    await authenticate(role)
+    expect(inspect().location.pathname).toBe(path)
+    expect(document.title).toBe(title + ' | MOTOR')
+    unmount()
+  }
+})
+
+test('session uses the earlier expiry and rejects conflicting identity claims', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(1800000000000)
+  expect(parseSession({ ...token('CUSTOMER', 5), expiresIn: 900 }).expiresAt).toBe(Date.now() + 5000)
+  expect(parseSession({ ...token(), expiresIn: 10 }).expiresAt).toBe(Date.now() + 10000)
+  expect(() => parseSession({ ...token(), userId: '43' })).toThrow()
+  expect(() => parseSession({ ...token(), role: 'STAFF' })).toThrow()
 })
 
 test('invalid responses and unsupported roles fail closed', () => {

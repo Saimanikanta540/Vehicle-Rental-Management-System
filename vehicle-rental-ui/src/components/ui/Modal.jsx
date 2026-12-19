@@ -15,8 +15,11 @@ export default function Modal({ open, onClose, title, description, children, foo
     return () => {
       element.close()
       trigger?.focus()
+      if (drawer && trigger?.isConnected && document.activeElement !== trigger) {
+        document.getElementById('main')?.focus()
+      }
     }
-  }, [open])
+  }, [open, drawer])
 
   return (
     <dialog ref={dialog} id={dialogId} role={confirmation ? 'alertdialog' : 'dialog'}

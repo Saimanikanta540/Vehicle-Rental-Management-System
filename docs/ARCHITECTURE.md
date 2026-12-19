@@ -30,7 +30,7 @@ AuthService, UserService, VehicleService, BookingService, PaymentService, Notifi
 
 AuthService calls http://user-service/internal/profiles/{id}. UserService calls http://auth-service/internal/accounts/{id}/access. Spring Cloud LoadBalancer resolves these names through Eureka using an interceptor attached only to each business RestClient. The registry connection uses a direct client. Existing timeouts and the X-Profile-Key header remain in effect. The LoadBalancer cache is disabled because Eureka already caches discoveries. An unavailable peer leaves a registration PENDING or returns 503 for account access checks.
 
-React has routed placeholders and an Axios client as of 6.3.4.4. Live integration is pending. Phase 5.1 supplies Kafka on localhost:9092. Phase 5.2 connects Booking and Payment via Kafka. Phase 5.3 adds independent Notification consumers for booking and payment events. The loopback WebFlux gateway uses explicit load-balanced routes to Auth, User, Vehicle, Booking, Payment and Notification through Eureka. It has no database or automatic discovery routes.
+React has routed placeholders and a local Gateway client. Live integration is pending. Phase 5.1 supplies Kafka on localhost:9092. Phase 5.2 connects Booking and Payment via Kafka. Phase 5.3 adds independent Notification consumers for booking and payment events. The loopback WebFlux gateway uses explicit load-balanced routes to Auth, User, Vehicle, Booking, Payment and Notification through Eureka. It has no database or automatic discovery routes.
 
 Notification writes one persistent in-app notice per event. Booking and Payment make no synchronous call to Notification. The inbox remains independent of checkout and catches up from Kafka within broker retention. Use the booking as current truth because events on separate topics can arrive in either order. Only BookingConfirmed confirms the reservation. Booking emits VehicleReturned for Vehicle and Notification.
 
@@ -82,6 +82,8 @@ Keep the original payment outcome immutable after settlement. RefundRequested cr
 ## React application
 
 BrowserRouter mounts in main.jsx. [App.jsx](../vehicle-rental-ui/src/App.jsx) nests routes under a shared guard and composes the [layouts](../vehicle-rental-ui/src/layouts) through Outlet. The [catalog](../vehicle-rental-ui/src/routes/catalog.js) defines page titles, positive decimal ID parameters, parent navigation and safe destinations. Location changes reset transient menus and focus main. DevelopmentPreview owns isolated demonstration state at /dev/showcase (Vite DEV only).
+
+The five presentations are public and signed-in customer, authentication, administrator and staff. The last two share WorkspaceLayout. When the desktop navigation replaces a drawer, release the modal and focus main if its trigger disappeared. The 28 destinations comprise three public, ten customer, eight administrator, six staff and one shared route. Forbidden and missing-page states are separate. Production hosting needs SPA fallback to index.html for direct page loads while preserving asset and API routes.
 
 | Audience | Routes | Default after login |
 |---|---|---|

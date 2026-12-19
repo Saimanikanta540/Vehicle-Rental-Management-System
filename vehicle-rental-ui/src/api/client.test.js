@@ -50,12 +50,16 @@ test('expired and anonymous sessions cannot dispatch protected operations', asyn
 
 test('login 401 does not inherit a token or invalidate a current session', async () => {
   const { client, adapter, invalidate } = setup()
+  client.defaults.headers.common.Authorization = 'inherited'
+  client.defaults.headers.common['X-Profile-Key'] = 'inherited'
   adapter.mockImplementation(async config => { throw rejection(config, 401, { detail: 'Invalid credentials' }) })
   await expect(login(client, { email: 'user@example.invalid', password: 'fixture' }))
     .rejects.toMatchObject({ status: 401, message: 'Invalid credentials' })
   const [request] = adapter.mock.calls[0]
   expect(request.headers.has('Authorization')).toBe(false)
   expect(request.url).toBe('/auth/login')
+  expect(request.headers.has('X-Profile-Key')).toBe(false)
+  expect(request.timeout).toBe(15000)
   expect(invalidate).not.toHaveBeenCalled()
 })
 
@@ -104,6 +108,19 @@ test('caller cancellation is distinct from network failure', async () => {
   controller.abort()
   await expect(client.get('/vehicles', { signal: controller.signal })).rejects.toMatchObject({ kind: 'cancelled', cancelled: true })
   expect(adapter).not.toHaveBeenCalled()
+})
+
+test('session cancellation discards a late success even with a caller signal', async () => {
+  const { client, session, adapter } = setup()
+  const controller = new AbortController()
+  session.signal = controller.signal
+  adapter.mockImplementation(async config => {
+    controller.abort()
+    return response(config, { private: true })
+  })
+  await expect(client.get('/users/42', { signal: new AbortController().signal }))
+    .rejects.toMatchObject({ kind: 'cancelled', cancelled: true })
+  expect(adapter).toHaveBeenCalledOnce()
 })
 
 test('a stale 401 cannot clear a newer session', async () => {

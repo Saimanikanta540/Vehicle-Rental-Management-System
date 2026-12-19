@@ -1,5 +1,69 @@
 # Verification strategy
 
+## Phase 6.3.4.5 foundation verification
+
+19 December 2026. Clean starting tree at 408c25e (6.3.4.4). All 84 original tests passed before corrections. Scope covers shared controls and routed shells. See the [walkthrough](../README.md#react-frontend), [component and Stitch inventory](MOTOR_DESIGN.md#react-components), [route inventory](ARCHITECTURE.md) and [deferred workflows](IMPLEMENTATION_PLAN.md#phase-635-handoff-planning-only).
+
+| Check | Result | Evidence |
+|---|---|---|
+| 6.3.4.1 setup | PASS | Locked clean install, scripts, ignored output, strict development port 5173 and local Gateway 8540. |
+| 6.3.4.2 design system | FIXED AND VERIFIED | F03 below. Reviewed palette, type, spacing, radii, nine component categories, theme switch, text status mappings, loading, skeleton and empty states against native Stitch system and 22 HTML references. Inter and Manrope loaded locally with OFL notices retained in source. |
+| Theme lifecycle | PASS | Chrome emulated dark initialization, manual switch, reload, route continuity and native color scheme. Component tests cover storage failure and sign-out. Layout effect applies theme before React paint. System preference is sampled on initialization only. |
+| 6.3.4.3 shells | FIXED AND VERIFIED | F01 and F02 below. Five responsive presentations and six showcase modes. |
+| 6.3.4.4 routes | PASS | MemoryRouter covers 28 destinations, invalid IDs, anonymous redirects, role boundaries, notifications, nested highlighting, titles, focus, forbidden and unknown states. Customer Lookup is known-ID only. |
+| Sessions and transport | PASS | Static review and mock evidence below. |
+| 6.3.4.5 release checks | PASS | Clean lint, tests, build, audit, bundle scan, independent SPA preview and Git whitespace check. |
+| Production features, live CORS, service authorization, integration, Playwright and deployment | DEFERRED BY DESIGN | No live requests or backend tests. 114 prior backend passes belong to Phase 6.2. |
+| Screenshot comparison | BLOCKED | Individual Stitch screenshots unavailable through MCP. HTML comparison only. Original ZIPs were not independently inspected. |
+| Firefox, independent engine, native zoom, physical touch, assistive technology and full visual equivalence | NOT VERIFIED | Firefox unavailable locally. Owner walkthrough pending. |
+
+### Defects
+
+| ID and severity | Reproduction and cause | Correction and evidence | Status |
+|---|---|---|---|
+| F01 Medium | At 320 px open Admin or Staff. The text account control widened the document to 329 or 325 px. | WorkspaceLayout uses an icon below 26rem with accessible text. Both now fit 320 px. Chrome and Edge opened and dismissed Account. | FIXED AND VERIFIED |
+| F02 High | Open mobile navigation then widen to desktop. CSS hid an open modal, leaving the page inert. | MobileNavigation listens for resize only while open and closes a hidden drawer. Modal falls back to main when focus cannot return to the trigger. Layout test covers visible and hidden cases. Chrome and Edge restored main on customer, admin and staff resize. | FIXED AND VERIFIED |
+| F03 Medium | Press dark tertiary Learn more on the showcase card. Compositing at 80% opacity lowered normal text to 4.40:1. | Raised the local active token to 85%. Recalculated 4.79:1 from rendered colors. | FIXED AND VERIFIED |
+
+### Browser and accessibility evidence
+
+Headless Chrome 158 and Edge 159 both use Chromium. Both exercised startup, direct protected paths, history, missing pages, theme switching and reload, modal background blocking, Escape and focus return, arrow selection, drawer navigation, resize and account dismissal. No application console errors observed. Browser keyboard events were automated. Manual review remains with the owner.
+
+Chrome development measurements below cover both light and dark in each cell. All 60 combinations matched the selected mode and theme without horizontal document overflow. Edge received representative checks only.
+
+| Width in CSS px | Public | Customer | Authentication | Admin | Staff |
+|---|---|---|---|---|---|
+| 320 | PASS | PASS | PASS | PASS | PASS |
+| 390 | PASS | PASS | PASS | PASS | PASS |
+| 768 | PASS | PASS | PASS | PASS | PASS |
+| 1024 | PASS | PASS | PASS | PASS | PASS |
+| 1280 | PASS | PASS | PASS | PASS | PASS |
+| 1440 | PASS | PASS | PASS | PASS | PASS |
+
+Customer header measured 65 px including divider, workspace 64 px, desktop sidebar 256 px, customer maximum 1280 px and auth column 448 px. At 320 px a 289 px table scrolled within 229 px. A long staff label fit the 286 px drawer. Long titles reflowed at 640 × 410 CSS px with device scale 2, a proxy for 200% zoom. Space opened navigation and Escape restored its trigger. Reduced motion yielded a zero-second button transition.
+
+Static and component review covered headings and landmarks, skip target, labeled inputs and error links, current navigation, tab order, text statuses, table headers and captions, wrapping footer and 40–44 px navigation controls. Browser focus outline measured 2 px. Representative WCAG AA ratios from computed colors follow. Use 4.5:1 for ordinary text and 3:1 for large text and necessary boundaries. Pressed values model opacity over the actual parent surface. This is a sample, without certification.
+
+| Pair | Light | Dark |
+|---|---:|---:|
+| Design system heading / background | 17.32 | 17.33 |
+| Open dialog text / primary | 7.06 | 6.72 |
+| Confirmed text / badge | 8.65 | 10.87 |
+| Input boundary / surrounding surface | 5.77 | 6.73 |
+| Pressed Learn more / card | 5.15 | 4.79 |
+
+### Regression and production evidence
+
+Vitest passed 90 of 90 in five files, zero skipped or failed. App 5, Controls 8, Layouts 12, Routing 39 and client 26. Six additions cover drawer resize, all three role catalogues, earlier expiry and identity consistency, and late success after session abort with a caller signal. The login test also checks inherited header removal and timeout. jsdom uses a local dialog mock. Browser checks exercise native dialogs.
+
+Unit and rendered fixture checks cover positive user IDs, matching roles and subjects, expiry capped at 900 seconds, timer, focus and visibility checks, replacement races, logout, reload and path-only returns. Only the theme persists. Decoding does not verify signatures. Services remain authoritative for identity, ownership and permissions.
+
+Axios adapters and source review cover local Gateway resource restrictions, public auth without Bearer, protected session validation, cancellation, stale 401 isolation, preserved 403 sessions, ETag, If-Match, registration UUID and CREATED/PENDING. Checked normalized 400/401/403/404/409/412/422/429/500/503, network, timeout and cancellation paths. No raw request config in normalized errors or automatic mutation retries. Review found no new dependency need, persistent login, sensitive logging or showcase authentication path.
+
+Clean install, lint (zero warnings or errors), tests, build (zero warnings) and audit (zero vulnerabilities) exited 0. Vite emitted HTML 0.46/0.30 kB, CSS 20.94/5.50 kB and JS 316.59/104.09 kB (raw/gzip), plus Manrope 24.53 and Inter 48.36 kB. Relative to 6.3.4.4, HTML was unchanged, CSS grew 0.33 kB and JS 0.64 kB (0.18 gzip) with the compact icon, responsive utilities and drawer lifecycle.
+
+In both browsers the separate preview served JS, CSS and fonts with HTTP 200, handled direct routes, redirected /staff to /login and showed Page not found at /dev/showcase without a selector. Generated JS scan found no selected showcase, fixture or private-key markers. No tracked build outputs. Development and preview servers were stopped.
+
 ## Phase 6.3.4.4 routing and sessions
 
 19 December 2026. All 84 Vitest tests passed in five files (24 retained and 60 new, zero failures or skips). ESLint was clean, production build passed and npm audit reported zero vulnerabilities. MemoryRouter, test-only synthetic tokens and Axios adapters exercise session replacement, expiry, cancellation, role boundaries, return paths, authentication payloads, registration replay headers and failure handling. No live API calls or backend tests. The 114 backend passes remain historical Phase 6.2 evidence.
