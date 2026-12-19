@@ -1,10 +1,16 @@
 # Verification strategy
 
+## Phase 6.3.4.3 layouts
+
+19 December 2026. Vitest passed all 24 tests in three files (13 retained, 11 new, zero failed or skipped). ESLint, production build, npm audit (zero reported vulnerabilities) and Git whitespace checks passed. Tests cover composition, navigation separation, selection, themes and disclosures. They do not prove authorization.
+
+Headless Chrome exercised five layouts in light and dark at 390, 768, 1280 and 1440 px. No document overflow or console errors observed. Checked header and sidebar geometry, active colors, theme persistence, drawer background blocking, selection, Escape and focus return, account keyboard access and skip target. A temporary long staff title wrapped at 390 px. Compared against [Stitch HTML](MOTOR_DESIGN.md#layout-references), without pixel comparison or cross-browser certification. Repeat the [preview walkthrough](../README.md#react-frontend) before approval.
+
 ## Phase 6.3.4.2 showcase
 
 19 December 2026. Clean npm install, ESLint (zero warnings or errors), Vitest (13 passed in two files, no skips or failures), production build and npm audit (zero reported vulnerabilities) passed. jsdom uses dialog method stand-ins. Headless Chrome on localhost:5173 independently verified native modal background focus blocking, Tab movement, Escape, trigger focus restoration, keyboard tab selection and dark preference after reload. Both fonts loaded. Both themes at 390, 768 and 1440 px had no document overflow or observed console errors. Display headings measured 32/38 px on mobile and 48/56 px at the other widths. Focus had a 2 px outline. Primary button text contrast was 7.06:1 light and 6.72:1 dark.
 
-Compared with Stitch manifest and HTML for C01, C02, C04, C06, A02, A07, S04, X01 and X02 in both themes. No individual Stitch screenshots, pixel equivalence claim, full accessibility certification or backend coverage. Repeat the [showcase walkthrough](../README.md#react-frontend--phase-6342) before approving layouts.
+Compared with Stitch manifest and HTML for C01, C02, C04, C06, A02, A07, S04, X01 and X02 in both themes. No individual Stitch screenshots, pixel equivalence claim, full accessibility certification or backend coverage. Repeat the [showcase walkthrough](../README.md#react-frontend) before approving layouts.
 
 ## Phase 6.2 checks
 

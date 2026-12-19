@@ -29,9 +29,18 @@ Phase 6.3.4.2 uses [tokens.css](../vehicle-rental-ui/src/styles/tokens.css) for 
 
 Local Latin variable WOFF2 files come from Fontsource CDN ([Inter](https://cdn.jsdelivr.net/fontsource/fonts/inter:vf@latest/latin-wght-normal.woff2), [Manrope](https://cdn.jsdelivr.net/fontsource/fonts/manrope:vf@latest/latin-wght-normal.woff2)). Preserve both Google Fonts SIL Open Font License notices in [assets/fonts](../vehicle-rental-ui/src/assets/fonts). Arial and generic sans-serif cover fallbacks.
 
-The [shared UI](../vehicle-rental-ui/src/components/ui) includes primary, secondary, tertiary, destructive and icon buttons with disabled and busy states, numeric and dot badges, text statuses, four alert tones, plain and raised cards, labeled input states, native standard and confirmation dialogs, scrollable tables and controlled underline or segmented tabs. Use tabs for panels only. ThemeToggle, LoadingSpinner, Skeleton and EmptyState support the [temporary showcase](../README.md#react-frontend--phase-6342).
+The [shared UI](../vehicle-rental-ui/src/components/ui) includes primary, secondary, tertiary, destructive and icon buttons with disabled and busy states, numeric and dot badges, text statuses, four alert tones, plain and raised cards, labeled input states, native standard and confirmation dialogs, scrollable tables and controlled underline or segmented tabs. Use tabs for panels only. ThemeToggle, LoadingSpinner, Skeleton and EmptyState support the [temporary showcase](../README.md#react-frontend).
 
 Information uses the primary tint. Hover follows Stitch's 90% opacity for primary actions. Pressed opacity of 80% is a local interaction choice. The structural border is only 1.30:1 light and 1.35:1 dark against the surface. Inputs use secondary text color for stronger boundaries. Disabled buttons use full-strength text on the border fill for readability. Lucide replaces reference glyphs.
+
+## Layout references
+
+Phase 6.3.4.3 used native Stitch HTML in both themes for C01–C05, C09, C10, C13, C14, A01, A02, A04–A07 and S01–S06. See the exact IDs below.
+
+- Public and authenticated headers use a sticky 64 px row, 1 px divider, Manrope 18 px wordmark and 1280 px container. The footer repeats the appropriate destinations. Customer navigation switches to a drawer below 768 px. Notifications and profile narrow to 896 and 768 px. Public Vehicles previews Sign In because live fleet access is protected.
+- Authentication uses equal desktop columns, an optional visual and a 448 px content limit. Below 1024 px only the focused panel remains. The preview leaves the editorial panel unillustrated pending approved assets.
+- Both workspaces use a 256 px desktop sidebar, 64 px top bar, 28 px page titles, 1280 px content limit and 16/24/32 px padding. Below 1024 px the brand and drawer trigger share the top bar. The native drawer replaces inline mobile navigation. Account and theme controls reuse 40 px targets where the reference uses 36 px. Active workspace destinations use the primary tint. Lucide replaces Material glyphs.
+- Customer Lookup replaces Users and the account directory shortcut. Staff has Overview, Upcoming Pickups, Active Rentals and Vehicle Availability only. No invented identities, notification counts or live data. The 48 px selector is preview-only.
 
 ## Screen inventory
 

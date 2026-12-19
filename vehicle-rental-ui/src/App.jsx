@@ -1,129 +1,86 @@
 import { useState } from 'react'
-import { ArrowRight, Check, CircleHelp, Mail, Search, Square, Type } from 'lucide-react'
-import ThemeToggle from './components/ui/ThemeToggle'
-import Alert from './components/ui/Alert'
-import { Badge, StatusBadge } from './components/ui/Badge'
-import Button from './components/ui/Button'
-import Card from './components/ui/Card'
-import InputField from './components/ui/InputField'
-import Modal from './components/ui/Modal'
-import Table from './components/ui/Table'
-import Tabs from './components/ui/Tabs'
-import { LoadingSpinner, Skeleton } from './components/ui/Loading'
+import ComponentShowcase from './ComponentShowcase'
+import AuthLayout from './layouts/AuthLayout'
+import CustomerLayout from './layouts/CustomerLayout'
+import { AdminLayout, StaffLayout } from './layouts/WorkspaceLayout'
 
-const palette = ['primary', 'primary-tint', 'background', 'surface', 'surface-elevated',
-  'border', 'secondary-text', 'on-background', 'success', 'warning', 'error']
-const typography = ['display-lg', 'display-md', 'headline-lg', 'headline-md', 'title-lg', 'title-md',
-  'body-lg', 'body-md', 'body-sm', 'label-lg', 'label-md', 'label-sm']
-const statuses = ['PENDING_PAYMENT', 'CONFIRMED', 'PICKED_UP', 'RETURNED', 'CANCELLED', 'EXPIRED',
-  'AVAILABLE', 'MAINTENANCE', 'RETIRED', 'PROCESSING', 'SUCCESSFUL', 'FAILED', 'REFUNDED']
-const columns = [
-  { key: 'name', label: 'Component' }, { key: 'style', label: 'Treatment' },
-  { key: 'radius', label: 'Radius (px)', numeric: true },
-]
-const examples = [
-  { id: 'badge', name: 'Badge', style: 'Compact', radius: 4 },
-  { id: 'button', name: 'Button', style: 'Standard', radius: 6 },
-  { id: 'card', name: 'Card', style: 'Panel', radius: 8 },
-]
-
-function Foundations() {
-  const [tab, setTab] = useState('type')
-  return (
-    <Card>
-      <Tabs label="Foundations" segmented value={tab} onChange={setTab} items={[
-        { key: 'type', title: 'Typography', icon: Type, content:
-          <div className="grid gap-4 lg:grid-cols-2">
-            {typography.map(style => (
-              <p key={style} className={style}>
-                {style[0].toUpperCase() + style.slice(1).replace('-lg', ' large').replace('-md', ' medium').replace('-sm', ' small')}
-              </p>
-            ))}
-          </div> },
-        { key: 'color', title: 'Colors', icon: Square, content:
-          <ul className="grid gap-4 sm:grid-cols-3 lg:grid-cols-4">
-            {palette.map(color => (
-              <li key={color} className="flex items-center gap-3">
-                <span className="size-10 rounded-md border border-border" style={{ background: 'var(--' + color + ')' }} />
-                {color}
-              </li>
-            ))}
-          </ul> },
-      ]} />
-    </Card>
-  )
+const previews = {
+  components: 'Component showcase',
+  public: 'Public customer',
+  customer: 'Authenticated customer',
+  auth: 'Authentication',
+  admin: 'Administrator',
+  staff: 'Staff',
 }
 
-function Actions() {
-  const [dialog, setDialog] = useState(null)
-  const confirm = dialog === 'confirm'
-  const close = () => setDialog(null)
-  return (
-    <Card header={<h2 className="title-lg">Buttons and dialogs</h2>}
-      footer={<div className="flex items-center gap-4"><LoadingSpinner /><Skeleton /></div>}>
-      <div className="flex flex-wrap gap-3">
-        <Button onClick={() => setDialog('standard')}>Open dialog</Button>
-        <Button variant="secondary" icon={ArrowRight} onClick={() => setDialog('standard')}>Preview</Button>
-        <Button variant="secondary" icon={CircleHelp} aria-label="Show help" onClick={() => setDialog('standard')} />
-        <Button variant="destructive" onClick={() => setDialog('confirm')}>Discard example</Button>
-        <Button variant="tertiary" onClick={() => setDialog('standard')}>Learn more</Button>
-        <Button disabled>Disabled</Button>
-        <Button loading>Saving</Button>
-      </div>
-      <Modal open={!!dialog} onClose={close} confirmation={confirm}
-        title={confirm ? 'Discard example?' : 'Dialog preview'}
-        description={confirm ? 'This demonstration makes no changes.' : 'Try Tab to move focus or Escape to close.'}
-        footer={<>
-          <Button variant="secondary" onClick={close}>Cancel</Button>
-          <Button variant={confirm ? 'destructive' : 'primary'} onClick={close}>{confirm ? 'Discard' : 'Done'}</Button>
-        </>}>
-        {!confirm && <InputField label="Example text" />}
-      </Modal>
-    </Card>
-  )
+const titles = {
+  home: 'MOTOR', vehicles: 'Vehicles', bookings: 'My Bookings',
+  notifications: 'Notifications', profile: 'My Profile',
+  login: 'Sign In', register: 'Register',
 }
 
 export default function App() {
-  const [table, setTable] = useState('rows')
+  const [preview, setPreview] = useState('components')
+  const [active, setActive] = useState('home')
+  const [message, setMessage] = useState('')
+
+  function selectPreview(next) {
+    setPreview(next)
+    setActive(({ public: 'home', auth: 'login', customer: 'bookings' })[next] ?? 'overview')
+    setMessage('')
+  }
+
+  function navigate(id) {
+    if (preview === 'public' || preview === 'auth') {
+      if (id === 'vehicles') {
+        selectPreview('auth')
+        setMessage('Sign in to browse the live fleet.')
+        return
+      }
+      selectPreview(id === 'home' ? 'public' : 'auth')
+    }
+    setActive(id)
+    setMessage('')
+  }
+
+  function signOut() {
+    selectPreview('public')
+    setMessage('Sign Out preview complete. No session was changed.')
+  }
+
+  const controls = { active, onNavigate: navigate, onSignOut: signOut }
+  const Workspace = preview === 'admin' ? AdminLayout : StaffLayout
+  const sample = (
+    <div className="space-y-2">
+      <h1 className="headline-lg">{titles[active]}</h1>
+      <p role="status" className="text-secondary-text">
+        {message || (preview === 'public' ? 'Public layout preview. Sign in to browse vehicles.' : 'Layout preview only.')}
+      </p>
+    </div>
+  )
+
   return (
-    <main className="mx-auto max-w-[1344px] space-y-6 px-4 py-6 md:px-8 md:py-10">
-      <header className="flex items-center justify-between border-b border-border pb-5">
-        <span className="headline-md tracking-tight">MOTOR</span>
-        <ThemeToggle />
-      </header>
-      <div className="space-y-2 py-4">
-        <h1 className="display-lg">Design system</h1>
-        <p className="body-lg text-secondary-text">Component showcase · Demonstration only</p>
-      </div>
-      <Foundations />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Actions />
-        <Card header={<h2 className="title-lg">Badges and statuses</h2>}>
-          <div className="flex flex-wrap gap-2">
-            {statuses.map(status => <StatusBadge status={status} key={status} />)}
-            <Badge tone="info">12</Badge>
-          </div>
-        </Card>
-        <Card header={<h2 className="title-lg">Input fields</h2>}>
-          <InputField label="Search" leading={Search} helper="Enter example text" />
-          <InputField label="Email" type="email" required leading={Mail} error="Enter a valid email address." />
-          <InputField label="Read-only" readOnly value="MOTOR" trailing={Check} />
-          <InputField label="Disabled" disabled value="Unavailable" />
-        </Card>
-        <Card elevated header={<h2 className="title-lg">Alerts on an elevated surface</h2>}>
-          <Alert>Information for this preview.</Alert>
-          <Alert tone="success">Example validated.</Alert>
-          <Alert tone="warning">Review the example before continuing.</Alert>
-          <Alert tone="error" title="Invalid booking transition">Only a picked-up booking can be returned.</Alert>
-        </Card>
-      </div>
-      <Card header={<h2 className="title-lg">Table states</h2>}>
-        <Tabs label="Table states" value={table} onChange={setTable} items={[
-          { key: 'rows', title: 'Examples', content: <Table caption="Corner radii" columns={columns} rows={examples} /> },
-          { key: 'empty', title: 'Empty', content: <Table caption="Empty example" columns={columns} rows={[]} /> },
-          { key: 'disabled', title: 'Disabled', disabled: true },
-        ]} />
-      </Card>
-    </main>
+    <div className="[--shell-height:calc(100dvh-3rem)]">
+      <label className="label-md flex h-12 items-center justify-center gap-3 border-b border-border bg-primary-tint text-on-primary-tint">
+        Preview
+        <select value={preview} onChange={event => selectPreview(event.target.value)}
+          className="rounded-md border border-secondary-text bg-surface px-2 py-1 text-on-surface">
+          {Object.entries(previews).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+      </label>
+      {preview === 'components' && <ComponentShowcase />}
+      {(preview === 'public' || preview === 'customer') &&
+        <CustomerLayout {...controls} authenticated={preview === 'customer'}>{sample}</CustomerLayout>}
+      {preview === 'auth' &&
+        <AuthLayout onNavigate={navigate} visual={
+          <p className="title-lg absolute bottom-0 w-full border-t border-border p-10 text-secondary-text">
+            Editorial panel preview
+          </p>
+        }>{sample}</AuthLayout>}
+      {(preview === 'admin' || preview === 'staff') &&
+        <Workspace {...controls} description={active === 'customers'
+          ? 'Preview only. Customer profiles require a known customer ID.'
+          : 'Workspace layout preview only.'} />}
+    </div>
   )
 }

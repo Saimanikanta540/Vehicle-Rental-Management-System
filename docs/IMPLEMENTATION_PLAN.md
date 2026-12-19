@@ -6,7 +6,7 @@
 
 ### Phase 6.3.4 foundation
 
-**6.3.4.2 implemented and verified on 19 December 2026.** Awaiting owner verification and explicit approval for 6.3.4.3. See the [component guide](MOTOR_DESIGN.md#react-components) and [verification evidence](TESTING_STRATEGY.md#phase-6342-showcase). Authorize, implement and verify each checkpoint separately. Report results and blockers before proceeding.
+**6.3.4.3 implemented and verified on 19 December 2026.** Awaiting owner verification and explicit approval for 6.3.4.4. See the [layout guide](MOTOR_DESIGN.md#layout-references) and [verification evidence](TESTING_STRATEGY.md#phase-6343-layouts). Authorize, implement and verify each checkpoint separately. Report results and blockers before proceeding.
 
 6.3.4.1 initialization used the Vite React JavaScript template. Node 24.14.0 and npm 11.5.2 passed installation, clean `npm ci`, lint, one Vitest/jsdom render test, production build and dependency audit (zero reported vulnerabilities). The strict localhost server returned HTTP 200 on 5173. Headless Chrome rendered all three lines with Tailwind layout and typography and no console errors. The server exited normally. No API or backend integration was tested.
 
@@ -20,7 +20,7 @@ Direct versions from [package-lock.json](../vehicle-rental-ui/package-lock.json)
 |---|---|---|
 | 6.3.4.1 | React project initialization | Confirm compatible dependencies, lockfile, development startup on 5173 and production build. |
 | 6.3.4.2 | Design tokens, themes and reusable UI components | Exercise the nine primitives, keyboard states and theme switching against MOTOR. |
-| 6.3.4.3 | Customer, administrator and staff layouts | Check customer checkout and workspace navigation at 390, 768, 1280 and 1440 px. |
+| 6.3.4.3 | Customer, authentication, administrator and staff layouts | Check header variants, workspace navigation and drawers at 390, 768, 1280 and 1440 px. Checkout remains future customer work. |
 | 6.3.4.4 | Routing, authentication infrastructure and API client | Test role guards, expiry, logout, Gateway-only requests and error handling with mocked responses. |
 | 6.3.4.5 | Foundation testing and visual verification | Record clean install, passing tests, build and both-theme comparisons including focus and responsive behavior. |
 

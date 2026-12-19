@@ -30,7 +30,7 @@ AuthService, UserService, VehicleService, BookingService, PaymentService, Notifi
 
 AuthService calls http://user-service/internal/profiles/{id}. UserService calls http://auth-service/internal/accounts/{id}/access. Spring Cloud LoadBalancer resolves these names through Eureka using an interceptor attached only to each business RestClient. The registry connection uses a direct client. Existing timeouts and the X-Profile-Key header remain in effect. The LoadBalancer cache is disabled because Eureka already caches discoveries. An unavailable peer leaves a registration PENDING or returns 503 for account access checks.
 
-React has a standalone component showcase as of 6.3.4.2. Gateway integration is pending. Phase 5.1 supplies Kafka on localhost:9092. Phase 5.2 connects Booking and Payment via Kafka. Phase 5.3 adds independent Notification consumers for booking and payment events. The loopback WebFlux gateway uses explicit load-balanced routes to Auth, User, Vehicle, Booking, Payment and Notification through Eureka. It has no database or automatic discovery routes.
+React has standalone layout and component previews as of 6.3.4.3. Gateway integration is pending. Phase 5.1 supplies Kafka on localhost:9092. Phase 5.2 connects Booking and Payment via Kafka. Phase 5.3 adds independent Notification consumers for booking and payment events. The loopback WebFlux gateway uses explicit load-balanced routes to Auth, User, Vehicle, Booking, Payment and Notification through Eureka. It has no database or automatic discovery routes.
 
 Notification writes one persistent in-app notice per event. Booking and Payment make no synchronous call to Notification. The inbox remains independent of checkout and catches up from Kafka within broker retention. Use the booking as current truth because events on separate topics can arrive in either order. Only BookingConfirmed confirms the reservation. Booking emits VehicleReturned for Vehicle and Notification.
 
@@ -80,6 +80,8 @@ Payment creates PROCESSING with bookingId as the unique business key. Use paymen
 Keep the original payment outcome immutable after settlement. RefundRequested creates a separate reversal in PENDING. A verified refund marks it REFUNDED and emits PaymentRefunded. Retry ambiguous results by checking the same refund reference. Escalate exhausted retries to REVIEW and keep the booking closed. A reconciliation worker compares paid records with released bookings and schedules missing reversals under the same unique payment key.
 
 ## React application
+
+The [layouts](../vehicle-rental-ui/src/layouts) accept children, an active destination and callbacks where applicable. CustomerLayout switches navigation by presentation mode. AuthLayout accepts an optional visual. AdminLayout and StaffLayout supply distinct navigation lists to WorkspaceLayout. Page titles, descriptions, breadcrumbs and account labels are composable. The temporary selector and destination state live in App.jsx. Replace them when routing is approved. Role visibility provides no authorization.
 
 Approved plan for repository-root `vehicle-rental-ui/` (PDF pp. 27–31). Use Vite, React with JavaScript and JSX, React Router and Axios. Mount in `src/main.jsx`. Compose layouts and role guards in the router, keep pages in `pages/`, shared UI in `components/` and domain calls in `services/`. Use React Context for authentication and theme, with focused feature hooks for requests and polling. See the [screen, route and API mapping](MOTOR_DESIGN.md).
 
