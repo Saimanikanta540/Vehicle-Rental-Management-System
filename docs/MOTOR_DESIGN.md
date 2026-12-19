@@ -124,4 +124,12 @@ The owner confirmed that the live UI design review passed for the marketplace an
 
 Native Stitch MCP supplied both HTML variants for C02 (1440 × 1442) and C03 (1440 × 1024) using the exact IDs in the [inventory](#screen-inventory). No individual screenshot resources were available. Authenticated customer navigation replaces prototype sign-in controls. C02 keeps the date strip, display heading, 24 px grid gaps, 16:10 visuals and six results per page by default. Cards stack in one, two and three columns at mobile, md and lg. Free-text type, name or registration and price inputs replace fixed chips. Omit unsupported stock counts and preview toggles.
 
-C03 keeps the 7/5 desktop split with vehicle facts and a date panel, stacking on smaller screens. Show an estimate and explicit availability check instead of claiming dates are locked. Only V and D reads are implemented here. Authoritative quotes (Q) and booking creation are deferred to Phase 6.3.5.3. Both pages reuse the neutral SVG above. No licensed vehicle-specific mapping was available. Verify photography and visual equivalence separately.
+C03 keeps the 7/5 desktop split with vehicle facts and a date panel, stacking on smaller screens. Show an estimate and explicit availability check instead of claiming dates are locked. Only V and D reads are implemented here. C06 handles quotes and booking creation. Both pages reuse the neutral SVG above. No licensed vehicle-specific mapping was available. Verify photography and visual equivalence separately.
+
+### C06 Booking Review (6.3.5.3)
+
+Closed with [documented verification limitations](TESTING_STRATEGY.md#phase-6353-booking-review). The owner accepted the UI. All 24 mocked Chrome and Edge layout checks passed. Pixel-level equivalence remains unverified.
+
+Native Stitch MCP returned the 1440 × 1024 HTML for light `node_7381821018877218831` and dark `node_1797711804514532200`. Individual screenshots remained unavailable. CustomerLayout retains MOTOR navigation, footer, Manrope headings, Inter text and themed surfaces. Review, Payment and Confirmation mark progress. Vehicle and rental schedule occupy seven desktop columns, pricing and confirmation five. The cards stack on smaller screens and the date grid collapses on phones.
+
+Use the neutral VehicleVisual pending licensed photography and mapping. Show actual vehicle fields and quoted INR rate, days and total only. Omit unsupported extras and fixed hold promises. Change dates returns to Details. Confirmation starts creation and only the server can establish a hold.

@@ -1,5 +1,26 @@
 # Verification strategy
 
+## Phase 6.3.5.3 Booking Review
+
+Baseline 150 tests in seven files. Single-worker Vitest passed all 194 in eight files, including 44 new mocked cases for access, route validation, quote races, pricing, confirmation, replay, cancellation of requests, session isolation and expiry. Lint and production build passed. npm audit reported zero vulnerabilities. The 114 backend passes remain historical Phase 6.2 evidence.
+
+Chrome and Edge with mocked Gateway responses passed 24 layout checks across light and dark at 320, 390, 768, 1024, 1280 and 1440 px. At 320 px both opened mobile navigation, accepted Escape and keyboard confirmation, showed a 2 px focus outline and a 56 px action with zero transition under reduced motion. A repeat click produced one creation followed by a current read and payment placeholder navigation. Firefox, formal accessibility certification and pixel comparison remain open.
+
+### Completed and closed with documented verification limitations
+
+The owner reported passing Postman and React creation, idempotency and duplicate prevention, overlap rejection, MySQL persistence, Kafka verification, natural expiry, UI and security checks. The owner confirmed manually creating bookings 7 and 8. Their individual client assignments remain unverified. Neither planned May 2028 interval matched a row.
+
+Earlier read-only inspection found both bookings under customer 5 for vehicle 2 at INR 2,500.00 per day. Both showed PENDING_PAYMENT at inspection, a null payment ID and a successful creation record (201). The timestamps below are UTC. Recorded deadlines do not establish final status.
+
+| Booking | Rental interval | Days | Total INR | Recorded deadline | BookingCreated event ID | Outbox published |
+|---|---|---:|---:|---|---|---|
+| 7 | 19–22 Dec 2026 | 3 | 7,500.00 | 2026-12-19 17:00:08.075888 | fbac2a1c-c9cd-40e0-98ca-3cb3b388c3e0 | 2026-12-19 16:45:09.003323 |
+| 8 | 23–24 Dec 2026 | 1 | 2,500.00 | 2026-12-19 17:02:24.677080 | 73997c92-ec8a-47a2-8ed3-2b5ff67e1575 | 2026-12-19 16:47:25.568874 |
+
+Broker reads on booking-events partition 0 at offsets 2 and 3 matched the respective creation event IDs and booking keys in the outbox. Physical delivery can repeat. Booking 4 retained its confirmed 25–28 December 2027 interval.
+
+The owner explicitly waived further database reconciliation, independent expiry inspection and Kafka verification. Natural expiry is owner-reported only. Final reservation states and BookingExpired events were not independently verified. Live price changes, lost-response recovery and simultaneous creation also remain independently unverified. See [Booking Review architecture](ARCHITECTURE.md#booking-review-6353) for session recovery limits and the payment placeholder boundary.
+
 ## Phase 6.3.5.2 vehicle marketplace
 
 Completed and closed following automated verification and owner-reported live acceptance. Clean main baseline 5bd88f1 passed all 123 tests. All 150 tests in seven files passed after implementation with no skips or failures. The 27 new cases use mock adapters or pure calculations. They cover Gateway requests, role checks, dated and undated responses, filters, history, pagination, empty pages, invalid IDs, stale responses, cancellation, errors, exact INR estimates, fallback visuals and the booking navigation boundary. The earlier public flow now checks one login followed by the inventory read. ESLint and build passed without warnings. Audit reported zero vulnerabilities. Vite emitted HTML 0.46/0.30 kB, CSS 23.88/5.95 kB and JS 344.12/112.56 kB raw/gzip. No backend tests ran. The 114 passes belong to Phase 6.2.
@@ -16,7 +37,7 @@ The owner reported PASS for MySQL Workbench verification, Postman API verificati
 
 The live date-availability workflow is covered by the owner's overall API and frontend acceptance. The report does not specify individual dates, vehicles or per-case responses. Live pagination across multiple populated pages and a conflicting future reservation remain individually unconfirmed. No particular vehicle record, including Toyota Fortuner, is assumed present. Automated fixtures cover pagination and unavailable dates. Retain these cases for a live recheck when suitable records exist.
 
-The customer flow reads inventory and details only through Gateway. Operational AVAILABLE alone cannot enable continuation. Current valid dates and explicit dated availability are required. Duration and INR totals are estimates. Continue to Booking only navigates to the placeholder. No hold, booking or payment is created.
+The customer flow reads inventory and details only through Gateway. Operational AVAILABLE alone cannot enable continuation. Current valid dates and explicit dated availability are required. Duration and INR totals are estimates. At the 6.3.5.2 checkpoint, Continue to Booking opened a placeholder. No hold, booking or payment is created.
 
 ### Authentication observation
 

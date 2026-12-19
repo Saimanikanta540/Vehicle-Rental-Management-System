@@ -2,7 +2,9 @@
 
 ## React frontend
 
-**Phase 6.3.5.2 is completed and closed.** The customer marketplace and vehicle details use read-only vehicle requests through Gateway. See [automated and owner-reported live evidence](docs/TESTING_STRATEGY.md#phase-6352-vehicle-marketplace). The temporary SVG remains pending licensed photography. Phase 6.3.5.3 has not started.
+**Phase 6.3.5.3 is completed and closed with documented verification limitations.** Customer Booking Review validates server pricing and checks the created hold before opening the payment placeholder. See [manual acceptance, independent evidence and waived checks](docs/TESTING_STRATEGY.md#phase-6353-booking-review).
+
+**Phase 6.3.5.2 is completed and closed.** The customer marketplace and vehicle details use read-only vehicle requests through Gateway. See [automated and owner-reported live evidence](docs/TESTING_STRATEGY.md#phase-6352-vehicle-marketplace). The temporary SVG remains pending licensed photography.
 
 From the repository root with Node 24 and npm installed, run these PowerShell commands (use `npm.cmd` if PowerShell blocks npm.ps1).
 
@@ -15,7 +17,7 @@ npm run build
 npm run dev
 ```
 
-Open http://localhost:5173 and try Vehicles, Back, Forward, /register and an unknown URL. Signed-out requests for /vehicles, /admin and /staff should reach /login. Choose future pickup and return dates, optionally enter a vehicle type, then sign in or create a customer account. Sign in after registration to restore the search. On /vehicles submit filters with Find Vehicles, open View Details and check a date range. Continue to Booking opens a placeholder and creates no hold. React Router links preserve the unexpired session in the running tab. Refreshing, loading a pasted protected URL as a new document, or opening a new tab starts a fresh app with no in-memory JWT. Sign in again in those cases or when the session expires.
+Open http://localhost:5173 and try Vehicles, Back, Forward, /register and an unknown URL. Signed-out requests for /vehicles, /admin and /staff should reach /login. Choose future pickup and return dates, optionally enter a vehicle type, then sign in or create a customer account. Sign in after registration to restore the search. On /vehicles submit filters with Find Vehicles, open View Details and check a date range. Continue to Booking requests a quote. Confirming creates a real temporary reservation. Payment remains a placeholder. React Router links preserve the unexpired session in the running tab. Refreshing, loading a pasted protected URL as a new document, or opening a new tab starts a fresh app with no in-memory JWT. Sign in again in those cases or when the session expires.
 
 For the public screens and authentication, reuse MySQL 3306, Eureka 8761, Auth 8081, User 8083 and Gateway 8540. Check the existing local database, RSA, certificate and profile-key environment first. If a service is already running, leave it running. For a cold start, use Workbench for MySQL and run each command in a separate PowerShell terminal at the repository root in this order.
 

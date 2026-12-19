@@ -1,9 +1,10 @@
 import Vehicles from './pages/Vehicles'
+import BookingReview from './pages/BookingReview'
 import Landing from './pages/Landing'
 import AccountForm from './pages/AccountForm'
 import VehicleVisual from './pages/VehicleVisual'
 import { rentalDates, safeSearch } from './routes/search'
-import { Component, startTransition, useLayoutEffect } from 'react'
+import { Component, startTransition, useLayoutEffect, useState } from 'react'
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './context/auth'
 import { destinations, findPage, homes, permittedDestination, sections } from './routes/catalog'
@@ -62,7 +63,7 @@ function Placeholder({ title, workspace = false }) {
 function vehicleIntent(path, query) {
   const clean = safeSearch(query)
   if (path === '/vehicles') return clean
-  if (typeof path !== 'string' || !/^\/vehicles\/[1-9]\d*$/.test(path)) return ''
+  if (typeof path !== 'string' || !/^\/(vehicles|booking)\/[1-9]\d*$/.test(path)) return ''
   return rentalDates(Object.fromEntries(new URLSearchParams(clean)))
 }
 
@@ -118,7 +119,14 @@ function Shell({ section }) {
 }
 
 export default function App() {
+  const { userId, expiresAt } = useAuth()
+  return <SessionRoutes key={userId + ':' + expiresAt} />
+}
+
+function SessionRoutes() {
   const { role, userId } = useAuth()
+  // Survive client-side navigation only within this authenticated session.
+  const [attempt, setAttempt] = useState(null)
   const location = useLocation()
   return (
     <Boundary key={location.key}>
@@ -135,7 +143,9 @@ export default function App() {
             {pages.map(([path, title]) => (
               <Route key={path} path={path} element={path === '/vehicles' || path === '/vehicles/:vehicleId'
                 ? <><PageTitle title={title} /><Vehicles key={userId} /></>
-                : <Placeholder title={title} workspace={role === 'ADMIN' || role === 'STAFF'} />} />
+                : path === '/booking/:vehicleId'
+                  ? <><PageTitle title={title} /><BookingReview attempt={attempt} setAttempt={setAttempt} /></>
+                  : <Placeholder title={title} workspace={role === 'ADMIN' || role === 'STAFF'} />} />
             ))}
           </Route>
         ))}

@@ -1,6 +1,6 @@
 import { safeSearch } from '../routes/search'
 
-function validId(id) {
+export function validId(id) {
   return typeof id === 'string' && /^[1-9]\d{0,18}$/.test(id)
     && (id.length < 19 || id <= '9223372036854775807')
 }

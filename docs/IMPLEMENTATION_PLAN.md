@@ -30,7 +30,9 @@ Run `npm ci`, `npm test` and `npm run build` when the respective scripts and loc
 
 **6.3.5.1 completed and closed on 19 December 2026.** All 123 frontend tests passed. The owner verified the public screens, MySQL records, administrator and staff redirects, real session expiration and Postman replay and login cases. See [acceptance evidence and limitations](TESTING_STRATEGY.md#phase-6351-public-screens).
 
-**6.3.5.2 completed and closed.** The owner reported successful live acceptance for C02 and C03. All 150 automated frontend tests passed. See [evidence and fixture limits](TESTING_STRATEGY.md#phase-6352-vehicle-marketplace). Marketplace and detail reads stop at navigation to the booking placeholder. Authoritative quotes and booking creation remain deferred to Phase 6.3.5.3, which has not started.
+**6.3.5.2 completed and closed.** The owner reported successful live acceptance for C02 and C03. All 150 automated frontend tests passed. See [evidence and fixture limits](TESTING_STRATEGY.md#phase-6352-vehicle-marketplace).
+
+**6.3.5.3 completed and closed with documented verification limitations.** The owner accepted C06 quotes, explicit creation and duplicate prevention and waived further independent database, expiry and Kafka checks. See [verification evidence](TESTING_STRATEGY.md#phase-6353-booking-review). Phase 6.3.5.4 Payment and Booking Confirmation remains unstarted pending separate approval.
 
 **Phase 7 proposal requiring explicit approval.** Evaluate secure persistent authentication across document reloads and new tabs as a production-readiness improvement. The current design retains JWTs in memory only.
 
