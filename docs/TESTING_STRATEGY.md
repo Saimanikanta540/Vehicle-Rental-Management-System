@@ -1,5 +1,11 @@
 # Verification strategy
 
+## Phase 6.3.4.4 routing and sessions
+
+19 December 2026. All 84 Vitest tests passed in five files (24 retained and 60 new, zero failures or skips). ESLint was clean, production build passed and npm audit reported zero vulnerabilities. MemoryRouter, test-only synthetic tokens and Axios adapters exercise session replacement, expiry, cancellation, role boundaries, return paths, authentication payloads, registration replay headers and failure handling. No live API calls or backend tests. The 114 backend passes remain historical Phase 6.2 evidence.
+
+Headless Chrome checked development public, login, registration and missing-page placeholders in both themes at 390 and 1440 px. Verified protected direct redirects, history, title and focus changes, mobile navigation, saved theme and development preview access. No unexpected console errors observed. Production preview rejected /dev/showcase, displayed /forbidden and redirected /staff to /login. Bundle inspection found no showcase selector or test fixture markers. Source review found no persistent JWT storage, credential logging, internal service URLs or automatic retries. Live sign-in, role enforcement by services, CORS and feature workflows remain unverified.
+
 ## Phase 6.3.4.3 layouts
 
 19 December 2026. Vitest passed all 24 tests in three files (13 retained, 11 new, zero failed or skipped). ESLint, production build, npm audit (zero reported vulnerabilities) and Git whitespace checks passed. Tests cover composition, navigation separation, selection, themes and disclosures. They do not prove authorization.

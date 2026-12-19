@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'vitest'
 import { render, screen, within, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import App from '../App'
+import App from '../DevelopmentPreview'
 import ThemeProvider from '../context/ThemeProvider'
 import { AdminLayout } from './WorkspaceLayout'
 

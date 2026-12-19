@@ -6,7 +6,7 @@
 
 ### Phase 6.3.4 foundation
 
-**6.3.4.3 implemented and verified on 19 December 2026.** Awaiting owner verification and explicit approval for 6.3.4.4. See the [layout guide](MOTOR_DESIGN.md#layout-references) and [verification evidence](TESTING_STRATEGY.md#phase-6343-layouts). Authorize, implement and verify each checkpoint separately. Report results and blockers before proceeding.
+**6.3.4.4 implemented on 19 December 2026.** Routed placeholders, in-memory sessions and Gateway client passed [frontend checks](TESTING_STRATEGY.md#phase-6344-routing-and-sessions). No live authentication or backend verification. Await owner verification and explicit approval before 6.3.4.5. Authorize, implement and verify each checkpoint separately.
 
 6.3.4.1 initialization used the Vite React JavaScript template. Node 24.14.0 and npm 11.5.2 passed installation, clean `npm ci`, lint, one Vitest/jsdom render test, production build and dependency audit (zero reported vulnerabilities). The strict localhost server returned HTTP 200 on 5173. Headless Chrome rendered all three lines with Tailwind layout and typography and no console errors. The server exited normally. No API or backend integration was tested.
 

@@ -30,7 +30,7 @@ AuthService, UserService, VehicleService, BookingService, PaymentService, Notifi
 
 AuthService calls http://user-service/internal/profiles/{id}. UserService calls http://auth-service/internal/accounts/{id}/access. Spring Cloud LoadBalancer resolves these names through Eureka using an interceptor attached only to each business RestClient. The registry connection uses a direct client. Existing timeouts and the X-Profile-Key header remain in effect. The LoadBalancer cache is disabled because Eureka already caches discoveries. An unavailable peer leaves a registration PENDING or returns 503 for account access checks.
 
-React has standalone layout and component previews as of 6.3.4.3. Gateway integration is pending. Phase 5.1 supplies Kafka on localhost:9092. Phase 5.2 connects Booking and Payment via Kafka. Phase 5.3 adds independent Notification consumers for booking and payment events. The loopback WebFlux gateway uses explicit load-balanced routes to Auth, User, Vehicle, Booking, Payment and Notification through Eureka. It has no database or automatic discovery routes.
+React has routed placeholders and an Axios client as of 6.3.4.4. Live integration is pending. Phase 5.1 supplies Kafka on localhost:9092. Phase 5.2 connects Booking and Payment via Kafka. Phase 5.3 adds independent Notification consumers for booking and payment events. The loopback WebFlux gateway uses explicit load-balanced routes to Auth, User, Vehicle, Booking, Payment and Notification through Eureka. It has no database or automatic discovery routes.
 
 Notification writes one persistent in-app notice per event. Booking and Payment make no synchronous call to Notification. The inbox remains independent of checkout and catches up from Kafka within broker retention. Use the booking as current truth because events on separate topics can arrive in either order. Only BookingConfirmed confirms the reservation. Booking emits VehicleReturned for Vehicle and Notification.
 
@@ -81,9 +81,20 @@ Keep the original payment outcome immutable after settlement. RefundRequested cr
 
 ## React application
 
-The [layouts](../vehicle-rental-ui/src/layouts) accept children, an active destination and callbacks where applicable. CustomerLayout switches navigation by presentation mode. AuthLayout accepts an optional visual. AdminLayout and StaffLayout supply distinct navigation lists to WorkspaceLayout. Page titles, descriptions, breadcrumbs and account labels are composable. The temporary selector and destination state live in App.jsx. Replace them when routing is approved. Role visibility provides no authorization.
+BrowserRouter mounts in main.jsx. [App.jsx](../vehicle-rental-ui/src/App.jsx) nests routes under a shared guard and composes the [layouts](../vehicle-rental-ui/src/layouts) through Outlet. The [catalog](../vehicle-rental-ui/src/routes/catalog.js) defines page titles, positive decimal ID parameters, parent navigation and safe destinations. Location changes reset transient menus and focus main. DevelopmentPreview owns isolated demonstration state at /dev/showcase (Vite DEV only).
 
-Approved plan for repository-root `vehicle-rental-ui/` (PDF pp. 27–31). Use Vite, React with JavaScript and JSX, React Router and Axios. Mount in `src/main.jsx`. Compose layouts and role guards in the router, keep pages in `pages/`, shared UI in `components/` and domain calls in `services/`. Use React Context for authentication and theme, with focused feature hooks for requests and polling. See the [screen, route and API mapping](MOTOR_DESIGN.md).
+| Audience | Routes | Default after login |
+|---|---|---|
+| Public | /, /login, /register | Signed-in login and registration visits return to a permitted destination |
+| CUSTOMER | /vehicles, /vehicles/:vehicleId, /booking/:vehicleId, /payment/:bookingId, /booking-confirmation/:bookingId, /my-bookings, /my-bookings/:bookingId, /my-bookings/:bookingId/invoice, /my-bookings/:bookingId/feedback, /profile | /vehicles |
+| ADMIN | /admin, /admin/vehicles, /admin/vehicles/new, /admin/vehicles/:vehicleId/edit, /admin/bookings, /admin/bookings/:bookingId, /admin/users (known-ID lookup), /admin/reports | /admin |
+| STAFF | /staff, /staff/pickups, /staff/rentals, /staff/pickups/:bookingId, /staff/rentals/:bookingId/return, /staff/vehicles | /staff |
+| All three signed-in roles | /notifications in the current role's shell | Own inbox only |
+| System | /forbidden, wildcard missing page and render error fallback | Recovery links |
+
+The provider-scoped [Axios client](../vehicle-rental-ui/src/api/client.js) uses JSON, a 15-second timeout and caller/session abort signals. Pass relative paths such as /vehicles and Axios params separately. Successful responses preserve headers. Normalized failures retain status, code, message, fieldErrors, correlationId and retryAfter where supplied. Distinguish cancellation, timeout, network, blocked request and HTTP errors. Use safe 5xx messages. Handle conflicts and preconditions in features. No automatic retries or global mutation keys. The [auth module](../vehicle-rental-ui/src/api/authApi.js) accepts a caller-owned UUID for registration replay and returns CREATED or PENDING without signing in.
+
+Repository-root `vehicle-rental-ui/` (PDF pp. 27–31) uses Vite, React with JavaScript and JSX, React Router and Axios. Keep shared UI in `components/` and API calls in `api/`. Use React Context for authentication and theme. See the [screen, route and API mapping](MOTOR_DESIGN.md).
 
 Use Tailwind CSS with semantic MOTOR CSS custom properties and a single component tree for both themes. Use Lucide React where it matches the Stitch icon treatment. Adapt customer, checkout and operational layouts responsively.
 

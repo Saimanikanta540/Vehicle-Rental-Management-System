@@ -2,7 +2,7 @@
 
 ## React frontend
 
-The private Vite project renders temporary MOTOR previews. From the repository root with Node 24 and npm installed, run these PowerShell commands (use `npm.cmd` if PowerShell blocks npm.ps1).
+MOTOR has routed placeholders and standalone development previews. From the repository root with Node 24 and npm installed, run these PowerShell commands (use `npm.cmd` if PowerShell blocks npm.ps1).
 
 ```powershell
 Set-Location vehicle-rental-ui
@@ -13,11 +13,13 @@ npm run build
 npm run dev
 ```
 
-Open http://localhost:5173 and use Preview to switch between the component showcase, public customer, authenticated customer, authentication, administrator and staff layouts. Try Vehicles while public, the customer footer, workspace Account and Sign Out. These change local presentation only. Resize to 390, 768, 1280 and 1440 px and switch themes. Check mobile navigation, Tab, Escape, focus return and Skip to content. Reload to verify the saved theme. The preview resets to the showcase.
+Open http://localhost:5173 and try Vehicles, Back, Forward, /register and an unknown URL. Signed-out requests for /vehicles, /admin and /staff should reach /login. Login and registration forms are deferred. Authenticated scenarios currently use test fixtures only.
+
+During development only, open http://localhost:5173/dev/showcase and use Preview to switch between components and layouts. Workspace Account and Sign Out here change local presentation only. Resize to 390, 768, 1280 and 1440 px. Check mobile navigation, Tab, Escape, focus return and Skip to content. Reload to verify the saved theme. The selector resets to the showcase. Production builds show Page not found at this path.
 
 In the showcase, check Typography and Colors. Try arrow keys, Home and End on tabs. Open each dialog, tab through its controls and press Escape to return focus. Check the Empty table panel, fields and alerts. Vite stops on a port conflict. Press Q and Enter to quit. Use `npm run test:watch` for interactive tests or `npm run preview` after building for a local production preview.
 
-No backend or environment file is needed for this check. [The example](vehicle-rental-ui/.env.example) reserves `VITE_API_BASE_URL=http://localhost:8540/api` for the future client. Use ignored `.env.local` for local overrides. All VITE-prefixed values are public to the browser. Never put credentials or tokens there.
+No backend or environment file is needed for these checks. [The example](vehicle-rental-ui/.env.example) shows the Axios default `VITE_API_BASE_URL=http://localhost:8540/api`. The client currently permits only the local Gateway on port 8540 under /api. All VITE-prefixed values are public to the browser. Never put credentials or tokens there.
 
 **Phase 6.2 · Private feedback and admin booking summary complete**
 

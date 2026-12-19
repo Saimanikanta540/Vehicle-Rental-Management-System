@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import ThemeProvider from './context/ThemeProvider'
-import App from './App'
+import App from './DevelopmentPreview'
 
 function showcase() {
   return render(<ThemeProvider><App /></ThemeProvider>)

@@ -30,7 +30,7 @@ function Footer({ items, onNavigate }) {
   )
 }
 
-export default function CustomerLayout({ authenticated = false, active, onNavigate, onSignOut, children }) {
+export default function CustomerLayout({ authenticated = false, active, destinations, onNavigate, onSignOut, children }) {
   const items = authenticated ? customerItems : publicItems
   const width = active === 'profile' ? 'max-w-3xl' : active === 'notifications' ? 'max-w-4xl' : 'max-w-7xl'
   return (
@@ -42,7 +42,7 @@ export default function CustomerLayout({ authenticated = false, active, onNaviga
             <BrandLogo onHome={() => onNavigate('home')} />
             <div className="hidden md:block">
               <Navigation label="Customer navigation" items={authenticated ? items : [vehicles]}
-                active={active} onNavigate={onNavigate} />
+                active={active} destinations={destinations} onNavigate={onNavigate} />
             </div>
           </div>
           <div className="flex items-center gap-3">

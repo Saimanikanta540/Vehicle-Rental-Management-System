@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { Menu } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import Button from '../components/ui/Button'
 import Modal from '../components/ui/Modal'
 
@@ -20,19 +21,20 @@ export function SkipLink() {
   )
 }
 
-export function Navigation({ label, items, active, onNavigate, vertical = false }) {
+export function Navigation({ label, items, active, onNavigate, destinations, vertical = false }) {
+  const Item = destinations ? Link : 'button'
   return (
     <nav aria-label={label} className={vertical ? 'grid gap-1' : 'flex items-center gap-6'}>
       {items.map(({ id, label, icon: Icon }) => (
-        <button key={id} type="button" aria-current={active === id ? 'page' : undefined}
-          onClick={() => onNavigate(id)}
+        <Item key={id} aria-current={active === id ? 'page' : undefined}
+          {...(destinations ? { to: destinations[id] } : { type: 'button', onClick: () => onNavigate(id) })}
           className={`label-lg flex items-center gap-3 text-left hover:text-primary
             aria-[current=page]:font-semibold ${vertical
               ? 'min-h-11 rounded-md px-3 text-secondary-text hover:bg-background aria-[current=page]:bg-primary-tint aria-[current=page]:text-on-primary-tint'
               : 'min-h-10 text-on-surface aria-[current=page]:text-primary'}`}>
           {Icon && <Icon size={20} aria-hidden />}
           {label}
-        </button>
+        </Item>
       ))}
     </nav>
   )

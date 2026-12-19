@@ -18,7 +18,7 @@ const staff = [
   { id: 'availability', label: 'Vehicle Availability', icon: Car },
 ]
 
-function AccountMenu({ shortcut, onNavigate, onSignOut, accountLabel = 'Account' }) {
+function AccountMenu({ shortcut, onNavigate, onSignOut, accountLabel = 'Account', notifications }) {
   const [open, setOpen] = useState(false)
   const id = useId()
   const trigger = useRef(null)
@@ -41,6 +41,8 @@ function AccountMenu({ shortcut, onNavigate, onSignOut, accountLabel = 'Account'
       <div id={id} hidden={!open} className="panel raised absolute right-0 top-full mt-2 w-52 p-1">
         <button type="button" className="w-full rounded-md p-3 text-left hover:bg-primary-tint"
           onClick={() => { close(); onNavigate(shortcut.id) }}>{shortcut.label}</button>
+        {notifications && <button type="button" className="w-full rounded-md p-3 text-left hover:bg-primary-tint"
+          onClick={() => { close(); onNavigate('notifications') }}>Notifications</button>}
         <button type="button" className="w-full rounded-md p-3 text-left hover:bg-primary-tint"
           onClick={() => { close(); onSignOut() }}>Sign Out</button>
       </div>
@@ -49,7 +51,7 @@ function AccountMenu({ shortcut, onNavigate, onSignOut, accountLabel = 'Account'
 }
 
 function WorkspaceLayout({ role, heading, items, shortcut, active, title, description, breadcrumbs,
-  accountLabel, onNavigate, onSignOut, children }) {
+  accountLabel, onNavigate, onSignOut, destinations, children }) {
   const navigation = { items, active, onNavigate }
   const home = () => onNavigate('overview')
   return (
@@ -60,7 +62,7 @@ function WorkspaceLayout({ role, heading, items, shortcut, active, title, descri
           <BrandLogo role={role} onHome={home} />
         </div>
         <div className="p-3">
-          <Navigation {...navigation} vertical label={role + ' navigation'} />
+          <Navigation {...navigation} destinations={destinations} vertical label={role + ' navigation'} />
         </div>
       </aside>
       <div className="min-w-0 flex-1">
@@ -72,7 +74,7 @@ function WorkspaceLayout({ role, heading, items, shortcut, active, title, descri
           <span className="label-lg hidden text-secondary-text lg:block">{heading}</span>
           <div className="flex items-center gap-2 sm:gap-3">
             <ThemeToggle />
-            <AccountMenu {...{ shortcut, accountLabel, onNavigate, onSignOut }} />
+            <AccountMenu {...{ shortcut, accountLabel, onNavigate, onSignOut }} notifications={destinations?.notifications} />
           </div>
         </header>
         <main id="main" tabIndex={-1} className="mx-auto flex w-full max-w-7xl scroll-mt-20 flex-col gap-6 p-4 sm:p-6 lg:p-8">

@@ -1,5 +1,15 @@
 # Authentication and authorization
 
+## Frontend session lifecycle (6.3.4.4)
+
+AuthProvider owns the in-memory session and exposes status, user ID, role, expiry, sign-in, sign-out and a scoped client via useAuth. The token stays inside the provider's session manager. Reload requires sign-in. Only motor-theme persists. Login accepts the Bearer DTO and three approved roles. Decoded sub, role and exp are unverified consistency checks. Use the earlier of exp and the reported lifetime (maximum 900 seconds). The Gateway and services verify RS256 and enforce permissions.
+
+Check expiry on timer, window focus, visibility changes and before protected requests. Abort superseded logins and session-bound requests. A session-specific abort signal identifies the owner of timers and protected 401s. Ignore stale invalidation. A failed public login, 403 or resource 404 does not invalidate the session. Sign-out clears local state and returns home without revoking an issued token on the server. No refresh endpoint exists.
+
+Signed-out protected navigation replaces the location with /login. Retain only a recognized pathname in history state, excluding query and fragment. Validate again against the signed-in role and [route inventory](ARCHITECTURE.md#react-application). Reject external URLs, unknown paths, malformed IDs and incompatible roles. Fall back to the role home. Wrong-role visits by signed-in users show /forbidden. Expiration adds a sign-in notice.
+
+The client restricts the base to the localhost Gateway and permits only resource paths or the two public authentication POSTs. It strips inherited authorization and internal profile headers. Only protected requests receive the current Bearer token. Normalized errors omit request configuration and bodies. The development showcase cannot create sessions. Browser controls and route guards cannot replace server checks.
+
 ## Handover access
 
 Gateway and BookingService require STAFF or ADMIN for both pickup and return. BookingService also enforces method authorization. Only notes are accepted in the handover body. The authenticated JWT subject identifies the operator and server time determines actual handover times. Customer detail and history expose timestamps only. Staff identifiers and notes stay in operational views and are excluded from Kafka.
