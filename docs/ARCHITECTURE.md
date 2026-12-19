@@ -30,7 +30,7 @@ AuthService, UserService, VehicleService, BookingService, PaymentService, Notifi
 
 AuthService calls http://user-service/internal/profiles/{id}. UserService calls http://auth-service/internal/accounts/{id}/access. Spring Cloud LoadBalancer resolves these names through Eureka using an interceptor attached only to each business RestClient. The registry connection uses a direct client. Existing timeouts and the X-Profile-Key header remain in effect. The LoadBalancer cache is disabled because Eureka already caches discoveries. An unavailable peer leaves a registration PENDING or returns 503 for account access checks.
 
-React remains planned. Phase 5.1 supplies Kafka on localhost:9092. Phase 5.2 connects Booking and Payment via Kafka. Phase 5.3 adds independent Notification consumers for booking and payment events. The loopback WebFlux gateway uses explicit load-balanced routes to Auth, User, Vehicle, Booking, Payment and Notification through Eureka. It has no database or automatic discovery routes.
+React has a standalone initialization screen as of 6.3.4.1. Gateway integration is pending. Phase 5.1 supplies Kafka on localhost:9092. Phase 5.2 connects Booking and Payment via Kafka. Phase 5.3 adds independent Notification consumers for booking and payment events. The loopback WebFlux gateway uses explicit load-balanced routes to Auth, User, Vehicle, Booking, Payment and Notification through Eureka. It has no database or automatic discovery routes.
 
 Notification writes one persistent in-app notice per event. Booking and Payment make no synchronous call to Notification. The inbox remains independent of checkout and catches up from Kafka within broker retention. Use the booking as current truth because events on separate topics can arrive in either order. Only BookingConfirmed confirms the reservation. Booking emits VehicleReturned for Vehicle and Notification.
 
@@ -81,15 +81,11 @@ Keep the original payment outcome immutable after settlement. RefundRequested cr
 
 ## React application
 
-vehicle-rental-ui/src uses main.jsx for mounting, App.jsx for BrowserRouter and role guards, components for Navbar, Footer, forms and status panels, context/AuthContext.jsx for session and services/api.js for Axios with gateway base http://localhost:8540 and bearer interceptor. Keep domain calls in services and screens in pages.
+Approved plan for repository-root `vehicle-rental-ui/` (PDF pp. 27–31). Use Vite, React with JavaScript and JSX, React Router and Axios. Mount in `src/main.jsx`. Compose layouts and role guards in the router, keep pages in `pages/`, shared UI in `components/` and domain calls in `services/`. Use React Context for authentication and theme, with focused feature hooks for requests and polling. See the [screen, route and API mapping](MOTOR_DESIGN.md).
 
-| Routes | Screens and behavior |
-|---|---|
-| /, /login, /register | Home rental options, Login, Register |
-| /vehicles, /vehicles/:id | VehicleList and VehicleDetails, filters in URL, fetch on mount/filter change, render keyed vehicleId, type and price |
-| /booking/:vehicleId, /payment/:bookingId | Booking dates, quote and consent, Payment countdown from server deadline, pending, failure, confirmation and invoice |
-| /my-bookings, /profile, /notifications | MyBookings customer dashboard, cancellation, history, feedback, profile and inbox |
-| /admin, /staff | AdminDashboard fleet, accounts, bookings and reports. Staff lookup, status and handover forms |
+Use Tailwind CSS with semantic MOTOR CSS custom properties and a single component tree for both themes. Use Lucide React where it matches the Stitch icon treatment. Adapt customer, checkout and operational layouts responsively.
+
+Serve development on `http://localhost:5173`. Configure `VITE_API_BASE_URL=http://localhost:8540/api` for the shared Axios client. Send Bearer tokens only to protected Gateway routes. Never call internal services, Eureka or Kafka from the browser. Keep JWTs in memory and require login after reload or expiry. Clear the session on logout or protected 401. Show access denied on 403. Route guards supplement server authorization.
 
 Show loading, empty, validation, conflict and retry states. Preserve submitted keys across ambiguous responses. Refresh on conflict, stop polling on terminal state or unmount and clear personal caches at logout. Display dates without converting calendar days through browser UTC offsets.
 

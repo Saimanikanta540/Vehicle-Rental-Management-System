@@ -16,6 +16,10 @@ The system covers account creation through rental return. Payment is a machine r
 |F8|Staff records pickup and return details. Customer returns vehicle, sees rental history and feedback options. Admin manages bookings.|1–3,19,28,33|
 |F9|React customer and admin dashboards support the integrated journey, registration, login, search, details, dates, payment, invoice, profile and history through routed screens.|4,27–33|
 
+## Submission review
+
+**F2 remains open for review before final submission** (PDF pp. 2, 18, 21). Administrator user management is required. The PDF does not specify individual directory operations. Demonstrate known-ID profile lookup and name/phone editing alongside booking reports, then confirm whether these satisfy the assessment criteria. If broader management is mandatory, obtain scope approval and verify it before marking F2 complete. The account directory and role or enabled-state controls are deferred. F9 dashboard delivery and N5 integration evidence remain future work.
+
 ## Non-functional and delivery constraints
 
 | ID | Requirement and verification | Pages |

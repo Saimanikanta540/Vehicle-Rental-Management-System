@@ -1,5 +1,15 @@
 # Decision register
 
+## Phase 6.3.3 frontend scope
+
+Approved 18 December 2026 for the current university project. These choices refine the [existing requirements](REQUIREMENTS.md) without changing the PDF or authorizing implementation.
+
+- MOTOR remains the working brand. Use native Google Stitch MCP directly and skip Figma. Preserve the [compact reference](MOTOR_DESIGN.md) and original exports separately. Use approved local photography with a neutral fallback. No backend image storage.
+- Follow the [React architecture](ARCHITECTURE.md#react-application) and adapt the desktop designs for tablet and mobile. Keep the landing page public and require authentication for live inventory.
+- Preserve all six services and current contracts. For Q2, defer the account directory, role changes and enable/disable operations. Limit administrator user management to known-ID customer profile lookup and editing. Review F2 before submission.
+- Keep Q4–Q5 simulated settlement, asynchronous booking confirmation, refund reconciliation and rebooking after definitive failure. Present Q8 booking counts with accessible tables and simple CSS visualizations.
+- Use Vitest and React Testing Library for frontend tests. Introduce Playwright during browser integration testing. Follow the [separate foundation checkpoints](IMPLEMENTATION_PLAN.md#phase-634-foundation).
+
 The owner accepted the Phase 1 baseline and Q1–Q10 defaults for the classroom prototype on 2026-12-15. The original questions below preserve the scope of that decision. Production policies remain open. Dependencies refer to [implementation phases](IMPLEMENTATION_PLAN.md).
 
 ## Source reconciliation

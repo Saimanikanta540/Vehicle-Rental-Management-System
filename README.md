@@ -1,5 +1,22 @@
 # Vehicle Rental Management System
 
+## React frontend · Phase 6.3.4.1
+
+The private Vite project currently renders only the MOTOR initialization screen. From the repository root with Node 24 and npm installed, run these PowerShell commands (use `npm.cmd` if PowerShell blocks npm.ps1).
+
+```powershell
+Set-Location vehicle-rental-ui
+npm ci
+npm run lint
+npm test
+npm run build
+npm run dev
+```
+
+Open http://localhost:5173 and check for MOTOR, Vehicle Rental Management System and Frontend foundation initialized. Vite stops on a port conflict. Press Q and Enter to quit. Use `npm run test:watch` for interactive tests or `npm run preview` after building for a local production preview.
+
+No backend or environment file is needed for this check. [The example](vehicle-rental-ui/.env.example) reserves `VITE_API_BASE_URL=http://localhost:8540/api` for the future client. Use ignored `.env.local` for local overrides. All VITE-prefixed values are public to the browser. Never put credentials or tokens there.
+
 **Phase 6.2 · Private feedback and admin booking summary complete**
 
 The December 18 closure review confirmed **114/114 tests passed** with zero failures, errors or skips. The owner reported successful Postman and MySQL Workbench checks for booking 6 and the admin report.

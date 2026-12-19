@@ -1,5 +1,31 @@
 # Incremental delivery plan
 
+## Phase 6.3.3 closure and next approval
+
+**Approved and closed, 18 December 2026.** The [MOTOR inventory and compatibility review](MOTOR_DESIGN.md) records the native Stitch evidence, adaptations and limitations. Backend compatibility was assessed by static source review only. No new live API checks or backend tests were run. The 114 passes below belong to Phase 6.2. See the [approved decisions](DECISIONS.md#phase-633-frontend-scope).
+
+### Phase 6.3.4 foundation
+
+**6.3.4.1 implemented and verified on 19 December 2026.** Awaiting owner verification and explicit approval for 6.3.4.2. Authorize, implement and verify each checkpoint separately. Report results and blockers before proceeding.
+
+The [standalone smoke screen](../README.md#react-frontend--phase-6341) uses the Vite React JavaScript template. Node 24.14.0 and npm 11.5.2 passed installation, clean `npm ci`, lint, one Vitest/jsdom render test, production build and dependency audit (zero reported vulnerabilities). The strict localhost server returned HTTP 200 on 5173. Headless Chrome rendered all three lines with Tailwind layout and typography and no console errors. The server exited normally. No API or backend integration was tested.
+
+Direct versions from [package-lock.json](../vehicle-rental-ui/package-lock.json) at initialization:
+
+- Runtime — react and react-dom 19.2.9, react-router-dom 7.18.8, axios 1.22.0, lucide-react 1.94.0, tailwindcss 4.3.5.
+- Build and lint — vite 8.4.4, @vitejs/plugin-react 6.3.1, @tailwindcss/vite 4.3.5, eslint 10.17.0, @eslint/js 10.0.1, globals 17.15.0, eslint-plugin-react-hooks 7.1.1, eslint-plugin-react-refresh 0.5.8.
+- Tests — vitest 5.1.2, jsdom 29.1.1, @testing-library/react 16.3.3, @testing-library/jest-dom 8.0.0, @testing-library/user-event 14.6.15.
+
+| Checkpoint | Scope | Verification for approval |
+|---|---|---|
+| 6.3.4.1 | React project initialization | Confirm compatible dependencies, lockfile, development startup on 5173 and production build. |
+| 6.3.4.2 | Design tokens, themes and reusable UI components | Exercise the nine primitives, keyboard states and theme switching against MOTOR. |
+| 6.3.4.3 | Customer, administrator and staff layouts | Check customer checkout and workspace navigation at 390, 768, 1280 and 1440 px. |
+| 6.3.4.4 | Routing, authentication infrastructure and API client | Test role guards, expiry, logout, Gateway-only requests and error handling with mocked responses. |
+| 6.3.4.5 | Foundation testing and visual verification | Record clean install, passing tests, build and both-theme comparisons including focus and responsive behavior. |
+
+Run `npm ci`, `npm test` and `npm run build` when the respective scripts and lockfile exist. Customer integration (6.3.5), operational workspaces (6.4) and final integration (7) follow separate approvals. Before submission, resolve the [F2 review](REQUIREMENTS.md#submission-review) and verify the PDF p. 34 demonstration cases and pp. 35–36 deliverables.
+
 ## Phase 6.2 private feedback and admin summary
 
 **Completed December 18, 2026.** Approved Q8 covers one private rating per returned rental and an admin summary by pickup range. The [closure review](TESTING_STRATEGY.md#phase-62-checks) confirmed 114/114 tests passed across five modules with no failures, errors or skips. The owner verified booking 6, privacy, replay, report authorization and date boundaries through Postman and MySQL Workbench.

@@ -14,8 +14,6 @@ C customer, S staff, A admin, own means subject must match the resource. A has o
 |POST /auth/login|Public|email, password → 200 accessToken, tokenType=Bearer, expiresIn, userId, role|
 |GET /users/{id}|Own/A|→ Profile or 202 pending with Retry-After during provisioning|
 |PUT /users/{id}|Own/A|name, phone, version → Profile|
-|+ GET /auth/accounts|A|role?, enabled? → Account page|
-|+ PUT /auth/accounts/{id}|A|role, enabled, version → Account|
 |POST /vehicles|A|VehicleInput → Vehicle|
 |GET /vehicles|C/S/A|q?, vehicleType?, maxPrice?, pickupDate?, returnDate?, availabilityStatus? → Vehicle page|
 |GET /vehicles/{id}|C/S/A|optional paired dates → Vehicle with available for supplied window|
@@ -36,6 +34,8 @@ C customer, S staff, A admin, own means subject must match the resource. A has o
 |+ GET /payments/{bookingId}/invoice|Own/A|→ Invoice or 409 until issued|
 |+ GET /notifications|Authenticated|unread? → subject's Notice page|
 |+ PUT /notifications/{id}/read|Own|empty → Notice|
+
+**Deferred account administration.** The proposed GET collection and PUT by ID under `/api/auth/accounts` are absent from AuthService and Gateway routes. Registration Location does not provide a public account lookup. Use GET and PUT `/api/users/{id}` for known profiles only. See [F2](REQUIREMENTS.md#submission-review).
 
 ## Phase 6.2 feedback and summary
 
@@ -240,7 +240,7 @@ These discovery checks use direct service ports. Never put the internal shared k
 
 ## Payload dictionary
 
-- Profile = userId, name, phone, version. Account = userId, email, role, enabled, version. Email is the login identifier. AuthService provisions profiles by synchronous REST.
+- Profile = userId, name, phone, version. Email is the login identifier. AuthService provisions profiles by synchronous REST.
 - VehicleInput = vehicleName, vehicleType, registrationNumber, pricePerDay, availabilityStatus. Vehicle adds vehicleId, currency, version. Status is AVAILABLE, MAINTENANCE or RETIRED. Retirement is admin only. Staff cannot undo retirement. Customer list defaults to AVAILABLE. Dates must appear together. Filter conflicts before pagination. Without dates show operational status only.
 - Window = vehicleId, pickupDate, returnDate. Quote adds days, dailyRate, currency, totalAmount. Booking adds to Quote bookingId, customerId, bookingStatus, expiresAt, paymentId?, version, optional owner-only feedback and handover? with staff IDs, times and notes. Redact internal staff notes and identifiers for customers.
 - Payment = paymentId, bookingId, amount, currency, paymentMethod, paymentStatus, transactionDate, refundStatus?. Invoice = invoiceNumber, paymentId, bookingId, issuedAt, amount, currency and current refundStatus as separate metadata. Notice = notificationId, bookingId, notificationType, message, createdAt, readAt?.
