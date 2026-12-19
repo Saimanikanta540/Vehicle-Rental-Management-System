@@ -117,3 +117,11 @@ Native MCP supplied both HTML variants for C01 (1440 × 2462) and C04/C05 (1440 
 The owner verified C01, C04 and C05 in both themes and reviewed mobile responsiveness. The temporary SVG is accepted for this checkpoint. Individual Stitch screenshot resources were unavailable. Photography licensing and final visual equivalence remain unresolved.
 
 No approved local photographs were located. [VehicleVisual](../vehicle-rental-ui/src/pages/VehicleVisual.jsx) is original neutral inline SVG, without a model claim. Replace with a licensed dark metallic SUV outside a concrete pavilion for C01/C04 and a licensed Mahindra XUV700 AX7L architectural photo for C05. Provide original files and redistribution permission, with a landscape hero crop and portrait-safe auth crops. No embedded Stitch JPEG was copied. Verify final photography and rendered equivalence separately.
+
+## Marketplace and vehicle details (6.3.5.2)
+
+The owner confirmed that the live UI design review passed for the marketplace and details. The earlier Chrome and Edge review used mocked data across 48 combinations. Pixel-level comparison remains unverified.
+
+Native Stitch MCP supplied both HTML variants for C02 (1440 × 1442) and C03 (1440 × 1024) using the exact IDs in the [inventory](#screen-inventory). No individual screenshot resources were available. Authenticated customer navigation replaces prototype sign-in controls. C02 keeps the date strip, display heading, 24 px grid gaps, 16:10 visuals and six results per page by default. Cards stack in one, two and three columns at mobile, md and lg. Free-text type, name or registration and price inputs replace fixed chips. Omit unsupported stock counts and preview toggles.
+
+C03 keeps the 7/5 desktop split with vehicle facts and a date panel, stacking on smaller screens. Show an estimate and explicit availability check instead of claiming dates are locked. Only V and D reads are implemented here. Authoritative quotes (Q) and booking creation are deferred to Phase 6.3.5.3. Both pages reuse the neutral SVG above. No licensed vehicle-specific mapping was available. Verify photography and visual equivalence separately.

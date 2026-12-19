@@ -68,18 +68,18 @@ test('search survives registration and customer login without copying passwords'
   expect(inspect().location.state).toEqual({ from: '/vehicles', search: query })
   fill(credentials)
   submit()
-  await screen.findByRole('heading', { name: 'Vehicles' })
+  await screen.findByRole('heading', { name: 'Available vehicles' })
   expect(inspect().location).toMatchObject({ pathname: '/vehicles', search: query, state: null })
 })
 
-test('signed-in customer can search from home without another request', async () => {
+test('signed-in customer can search from home without another login', async () => {
   const adapter = vi.fn(async config => response(config, token()))
   const inspect = mount('/', adapter)
   await act(() => inspect().auth.signIn(credentials))
   fill(dates)
   submit()
   expect(inspect().location).toMatchObject({ pathname: '/vehicles', search: query })
-  expect(adapter).toHaveBeenCalledOnce()
+  await waitFor(() => expect(adapter.mock.calls.map(([config]) => config.url)).toEqual(['/auth/login', '/vehicles']))
 })
 
 test.each(['pickupDate=2099-02-29&returnDate=2099-03-01', 'pickupDate=2099-03-01',

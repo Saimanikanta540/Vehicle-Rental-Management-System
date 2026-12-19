@@ -2,7 +2,7 @@
 
 ## React frontend
 
-**Phase 6.3.5.1 is complete and closed.** The MOTOR landing page, sign-in and customer registration passed [automated and manual acceptance](docs/TESTING_STRATEGY.md#phase-6351-public-screens). The temporary SVG remains in use pending licensed photography. [Phase 6.3.5.2](docs/IMPLEMENTATION_PLAN.md#phase-635-customer-frontend) has not started.
+**Phase 6.3.5.2 is completed and closed.** The customer marketplace and vehicle details use read-only vehicle requests through Gateway. See [automated and owner-reported live evidence](docs/TESTING_STRATEGY.md#phase-6352-vehicle-marketplace). The temporary SVG remains pending licensed photography. Phase 6.3.5.3 has not started.
 
 From the repository root with Node 24 and npm installed, run these PowerShell commands (use `npm.cmd` if PowerShell blocks npm.ps1).
 
@@ -15,9 +15,9 @@ npm run build
 npm run dev
 ```
 
-Open http://localhost:5173 and try Vehicles, Back, Forward, /register and an unknown URL. Signed-out requests for /vehicles, /admin and /staff should reach /login. Choose future pickup and return dates, optionally enter a vehicle type, then sign in or create a customer account. Sign in after registration to restore the search. The marketplace is still a placeholder. Refresh requires sign-in again.
+Open http://localhost:5173 and try Vehicles, Back, Forward, /register and an unknown URL. Signed-out requests for /vehicles, /admin and /staff should reach /login. Choose future pickup and return dates, optionally enter a vehicle type, then sign in or create a customer account. Sign in after registration to restore the search. On /vehicles submit filters with Find Vehicles, open View Details and check a date range. Continue to Booking opens a placeholder and creates no hold. React Router links preserve the unexpired session in the running tab. Refreshing, loading a pasted protected URL as a new document, or opening a new tab starts a fresh app with no in-memory JWT. Sign in again in those cases or when the session expires.
 
-For this checkpoint, reuse MySQL 3306, Eureka 8761, Auth 8081, User 8083 and Gateway 8540. Check the existing local database, RSA, certificate and profile-key environment first. If a service is already running, leave it running. For a cold start, use Workbench for MySQL and run each command in a separate PowerShell terminal at the repository root in this order.
+For the public screens and authentication, reuse MySQL 3306, Eureka 8761, Auth 8081, User 8083 and Gateway 8540. Check the existing local database, RSA, certificate and profile-key environment first. If a service is already running, leave it running. For a cold start, use Workbench for MySQL and run each command in a separate PowerShell terminal at the repository root in this order.
 
 ```powershell
 Set-Location backend/eureka-server; .\mvnw.cmd spring-boot:run
@@ -27,7 +27,14 @@ Set-Location backend/api-gateway; .\mvnw.cmd spring-boot:run
 Set-Location vehicle-rental-ui; npm.cmd run dev
 ```
 
-Wait for service discovery before submitting forms. No fleet, booking, payment, notification or Kafka startup is needed for these checks.
+Wait for service discovery before submitting forms. For marketplace integration also start the [local Kafka broker](#local-kafka) and check the existing topics. Use separate PowerShell terminals at the repository root for VehicleService (8082) and BookingService (8084). In each terminal reuse DB_USERNAME, DB_PASSWORD, PROFILE_SERVICE_KEY and the existing public JWT certificate. See [booking setup](#booking-setup) for secure prompts. Keep the default secured profile. Skip running services.
+
+```powershell
+Set-Location backend/vehicle-service; .\mvnw.cmd spring-boot:run
+Set-Location backend/booking-service; .\mvnw.cmd spring-boot:run
+```
+
+VehicleService serves undated reads. BookingService supplies conflict checks for paired dates. No PaymentService or NotificationService is needed for this checkpoint.
 
 During development only, open http://localhost:5173/dev/showcase and use Preview to switch between components and layouts. Workspace Account and Sign Out here change local presentation only. Check both themes at 320, 390, 768, 1024, 1280 and 1440 px. Open mobile navigation and widen to desktop. The drawer should close and main should receive focus. Check the compact Account button, Tab, Escape, focus return and Skip to content. Reload to verify the saved theme. The selector resets to the showcase. Production builds show Page not found at this path.
 

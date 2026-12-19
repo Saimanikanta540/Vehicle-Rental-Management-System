@@ -1,7 +1,8 @@
+import Vehicles from './pages/Vehicles'
 import Landing from './pages/Landing'
 import AccountForm from './pages/AccountForm'
 import VehicleVisual from './pages/VehicleVisual'
-import { safeSearch } from './routes/search'
+import { rentalDates, safeSearch } from './routes/search'
 import { Component, startTransition, useLayoutEffect } from 'react'
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './context/auth'
@@ -58,6 +59,13 @@ function Placeholder({ title, workspace = false }) {
   )
 }
 
+function vehicleIntent(path, query) {
+  const clean = safeSearch(query)
+  if (path === '/vehicles') return clean
+  if (typeof path !== 'string' || !/^\/vehicles\/[1-9]\d*$/.test(path)) return ''
+  return rentalDates(Object.fromEntries(new URLSearchParams(clean)))
+}
+
 function Shell({ section }) {
   const { authenticated, role, signOut } = useAuth()
   const navigate = useNavigate()
@@ -75,7 +83,7 @@ function Shell({ section }) {
   if (section === 'auth') {
     const from = location.state?.from
     const known = Object.keys(homes).some(owner => permittedDestination(from, owner))
-    const search = from === '/vehicles' ? safeSearch(location.state?.search) : ''
+    const search = vehicleIntent(from, location.state?.search)
     const intent = known ? { from, search } : null
     if (authenticated) {
       const target = permittedDestination(from, role)
@@ -99,7 +107,7 @@ function Shell({ section }) {
     return <Recovery title="Page not found" message="Check the address or return home." />
   }
   if (!authenticated) {
-    const search = location.pathname === '/vehicles' ? safeSearch(location.search) : ''
+    const search = vehicleIntent(location.pathname, location.search)
     return <Navigate replace to="/login" state={{ from: location.pathname, ...(search && { search }) }} />
   }
   if (!permittedDestination(location.pathname, role)) return <Navigate replace to="/forbidden" />
@@ -110,7 +118,7 @@ function Shell({ section }) {
 }
 
 export default function App() {
-  const { role } = useAuth()
+  const { role, userId } = useAuth()
   const location = useLocation()
   return (
     <Boundary key={location.key}>
@@ -125,7 +133,9 @@ export default function App() {
         {Object.entries(sections).map(([section, pages]) => (
           <Route key={section} element={<Shell section={section} />}>
             {pages.map(([path, title]) => (
-              <Route key={path} path={path} element={<Placeholder title={title} workspace={role === 'ADMIN' || role === 'STAFF'} />} />
+              <Route key={path} path={path} element={path === '/vehicles' || path === '/vehicles/:vehicleId'
+                ? <><PageTitle title={title} /><Vehicles key={userId} /></>
+                : <Placeholder title={title} workspace={role === 'ADMIN' || role === 'STAFF'} />} />
             ))}
           </Route>
         ))}

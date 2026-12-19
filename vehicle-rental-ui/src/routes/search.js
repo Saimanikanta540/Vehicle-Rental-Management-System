@@ -30,7 +30,8 @@ export function safeSearch(search) {
   }
   for (const key of ['vehicleType', 'q']) {
     const value = one(key).trim()
-    if (value.length <= (key === 'q' ? 100 : 50) && /^[\p{L}\p{N} -]+$/u.test(value)
+    if (value.length <= (key === 'q' ? 100 : 50) && /^[\p{L}\p{N}\p{M} .()+&\x27-]+$/u.test(value)
+      && !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(value)
       && !/^(bearer|password|token|redirect)\b/i.test(value)) result.set(key, value)
   }
   const price = one('maxPrice')
@@ -42,4 +43,9 @@ export function safeSearch(search) {
       && Number(value) <= (page ? 21474835 : 100)) result.set(key, value)
   }
   return result.size ? '?' + result : ''
+}
+
+export function rentalDates(filters) {
+  const { pickupDate, returnDate } = filters
+  return pickupDate && returnDate ? '?' + new URLSearchParams({ pickupDate, returnDate }) : ''
 }

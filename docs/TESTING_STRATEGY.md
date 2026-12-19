@@ -1,5 +1,29 @@
 # Verification strategy
 
+## Phase 6.3.5.2 vehicle marketplace
+
+Completed and closed following automated verification and owner-reported live acceptance. Clean main baseline 5bd88f1 passed all 123 tests. All 150 tests in seven files passed after implementation with no skips or failures. The 27 new cases use mock adapters or pure calculations. They cover Gateway requests, role checks, dated and undated responses, filters, history, pagination, empty pages, invalid IDs, stale responses, cancellation, errors, exact INR estimates, fallback visuals and the booking navigation boundary. The earlier public flow now checks one login followed by the inventory read. ESLint and build passed without warnings. Audit reported zero vulnerabilities. Vite emitted HTML 0.46/0.30 kB, CSS 23.88/5.95 kB and JS 344.12/112.56 kB raw/gzip. No backend tests ran. The 114 passes belong to Phase 6.2.
+
+Chrome and Edge used browser-level response interception for login and vehicle reads. Each exercised both screens in light and dark at 320, 390, 768, 1024, 1280 and 1440 CSS px with 900 px height (24 per browser, 48 total). No document overflow or unexpected console errors. Checked one/two/three-column grids, dated totals, keyboard pagination, Back/Forward, mobile drawer, visible 2 px focus and reduced motion. These checks do not establish live data or formal accessibility compliance. See [visual limits](MOTOR_DESIGN.md#marketplace-and-vehicle-details-6352).
+
+### Final automated verification by Codex
+
+Lint, production build, audit and Git whitespace checks exited 0. The default npm test run exhausted available Windows memory and lost three workers. Running `npm test -- --maxWorkers=1` completed the full suite with exit 0, seven files, 150 passes, zero failures and zero skips. No tests or dependencies were changed for closure.
+
+### Live acceptance reported by the owner
+
+The owner reported PASS for MySQL Workbench verification, Postman API verification, React frontend integration, UI design, security and failure handling, and final database verification. Codex did not independently execute these live checks during closure.
+
+The live date-availability workflow is covered by the owner's overall API and frontend acceptance. The report does not specify individual dates, vehicles or per-case responses. Live pagination across multiple populated pages and a conflicting future reservation remain individually unconfirmed. No particular vehicle record, including Toyota Fortuner, is assumed present. Automated fixtures cover pagination and unavailable dates. Retain these cases for a live recheck when suitable records exist.
+
+The customer flow reads inventory and details only through Gateway. Operational AVAILABLE alone cannot enable continuation. Current valid dates and explicit dated availability are required. Duration and INR totals are estimates. Continue to Booking only navigates to the placeholder. No hold, booking or payment is created.
+
+### Authentication observation
+
+The owner observed a login prompt after pasting a protected URL into the address bar. Source review and routing tests confirm AuthProvider remains mounted across ordinary React Router links and in-app history changes, preserving an unexpired session. A full reload destroys the previous in-memory state. Direct URL navigation that loads a new document and opening a new tab each start a fresh provider without the JWT. Expiration ends the session even without a reload at the earlier of token expiry and the reported lifetime (maximum 900 seconds). Protected pages then require login. Only theme preference persists. Secure persistent authentication is a Phase 7 proposal requiring explicit approval.
+
+Firefox and formal accessibility certification remain unverified. Vehicle photography licensing, model mapping and pixel-level Stitch comparison remain open. See the [design reference](MOTOR_DESIGN.md#marketplace-and-vehicle-details-6352).
+
 ## Phase 6.3.4.5 foundation verification
 
 19 December 2026. Clean starting tree at 408c25e (6.3.4.4). All 84 original tests passed before corrections. Scope covers shared controls and routed shells. See the [walkthrough](../README.md#react-frontend), [component and Stitch inventory](MOTOR_DESIGN.md#react-components), [route inventory](ARCHITECTURE.md) and [deferred workflows](IMPLEMENTATION_PLAN.md#phase-635-customer-frontend).

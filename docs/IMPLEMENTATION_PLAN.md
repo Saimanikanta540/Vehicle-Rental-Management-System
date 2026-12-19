@@ -28,7 +28,11 @@ Run `npm ci`, `npm test` and `npm run build` when the respective scripts and loc
 
 ### Phase 6.3.5 customer frontend
 
-**6.3.5.1 completed and closed on 19 December 2026.** All 123 frontend tests passed. The owner verified the public screens, MySQL records, administrator and staff redirects, real session expiration and Postman replay and login cases. See [acceptance evidence and limitations](TESTING_STRATEGY.md#phase-6351-public-screens). Phase 6.3.5.2 has not started and requires separate approval.
+**6.3.5.1 completed and closed on 19 December 2026.** All 123 frontend tests passed. The owner verified the public screens, MySQL records, administrator and staff redirects, real session expiration and Postman replay and login cases. See [acceptance evidence and limitations](TESTING_STRATEGY.md#phase-6351-public-screens).
+
+**6.3.5.2 completed and closed.** The owner reported successful live acceptance for C02 and C03. All 150 automated frontend tests passed. See [evidence and fixture limits](TESTING_STRATEGY.md#phase-6352-vehicle-marketplace). Marketplace and detail reads stop at navigation to the booking placeholder. Authoritative quotes and booking creation remain deferred to Phase 6.3.5.3, which has not started.
+
+**Phase 7 proposal requiring explicit approval.** Evaluate secure persistent authentication across document reloads and new tabs as a production-readiness improvement. The current design retains JWTs in memory only.
 
 Use the [screen IDs and operation keys](MOTOR_DESIGN.md#operation-index) with [Gateway contracts](API_CONTRACTS.md). For future live checks assume Eureka, Gateway 8540, the participating services' MySQL schemas and Auth for a valid customer session. The table lists functional dependencies beyond that base. Include Kafka for event delivery and any required consumer startup. Keep manual REST checks in Postman.
 
