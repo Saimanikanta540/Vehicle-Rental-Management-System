@@ -1,3 +1,7 @@
+import Landing from './pages/Landing'
+import AccountForm from './pages/AccountForm'
+import VehicleVisual from './pages/VehicleVisual'
+import { safeSearch } from './routes/search'
 import { Component, startTransition, useLayoutEffect } from 'react'
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './context/auth'
@@ -42,23 +46,14 @@ class Boundary extends Component {
 }
 
 function Placeholder({ title, workspace = false }) {
-  const { status, authenticated, role } = useAuth()
   return (
     <div className="space-y-4">
       <PageTitle title={title} />
       {!workspace && <h1 className="headline-lg">{title}</h1>}
-      {title === 'Sign In' && status === 'expired' &&
-        <Alert tone="warning" title="Session expired">Sign in again to continue.</Alert>}
       <p className="text-secondary-text">
         {title === 'Customer Lookup' ? 'Known customer ID lookup only. ' : ''}
         Feature placeholder. This page is not yet implemented.
       </p>
-      {title === 'Vehicle Rental Management System' &&
-        <Link className="action bg-primary text-on-primary" to={homes[role] ?? '/login'}>
-          {authenticated ? 'Open workspace' : 'Sign In'}
-        </Link>}
-      {title === 'Sign In' && <Link className="text-primary" to="/register">Register</Link>}
-      {title === 'Register' && <Link className="text-primary" to="/login">Sign In</Link>}
     </div>
   )
 }
@@ -78,17 +73,22 @@ function Shell({ section }) {
   }
 
   if (section === 'auth') {
+    const from = location.state?.from
+    const known = Object.keys(homes).some(owner => permittedDestination(from, owner))
+    const search = from === '/vehicles' ? safeSearch(location.state?.search) : ''
+    const intent = known ? { from, search } : null
     if (authenticated) {
-      const target = permittedDestination(location.state?.from, role) ?? homes[role]
-      return <Navigate replace to={target} />
+      const target = permittedDestination(from, role)
+      return <Navigate replace to={target ? target + search : homes[role]} />
     }
-    return <AuthLayout onNavigate={controls.onNavigate}><Outlet /></AuthLayout>
+    return <AuthLayout visual={<VehicleVisual registration={location.pathname === '/register'} />}
+      onNavigate={controls.onNavigate}><Outlet context={intent} /></AuthLayout>
   }
   if (section === 'public') {
     if (authenticated && role !== 'CUSTOMER') {
-      return <AuthLayout footerLabel="Open workspace" onNavigate={id => navigate(id === 'home' ? '/' : homes[role])}><Outlet /></AuthLayout>
+      return <Navigate replace to={homes[role]} />
     }
-    return <CustomerLayout {...controls} authenticated={authenticated}
+    return <CustomerLayout {...controls} landing authenticated={authenticated}
       destinations={destinations.CUSTOMER} onNavigate={id => navigate(destinations.CUSTOMER[id])}>
       <Outlet />
     </CustomerLayout>
@@ -99,7 +99,8 @@ function Shell({ section }) {
     return <Recovery title="Page not found" message="Check the address or return home." />
   }
   if (!authenticated) {
-    return <Navigate replace to="/login" state={{ from: location.pathname }} />
+    const search = location.pathname === '/vehicles' ? safeSearch(location.search) : ''
+    return <Navigate replace to="/login" state={{ from: location.pathname, ...(search && { search }) }} />
   }
   if (!permittedDestination(location.pathname, role)) return <Navigate replace to="/forbidden" />
 
@@ -115,11 +116,11 @@ export default function App() {
     <Boundary key={location.key}>
       <Routes>
         <Route element={<Shell section="public" />}>
-          <Route path="/" element={<Placeholder title="Vehicle Rental Management System" />} />
+          <Route path="/" element={<><PageTitle title="Your journey. Your choice." /><Landing /></>} />
         </Route>
         <Route element={<Shell section="auth" />}>
-          <Route path="/login" element={<Placeholder title="Sign In" />} />
-          <Route path="/register" element={<Placeholder title="Register" />} />
+          <Route path="/login" element={<><PageTitle title="Welcome back" /><AccountForm /></>} />
+          <Route path="/register" element={<><PageTitle title="Create your account" /><AccountForm registration /></>} />
         </Route>
         {Object.entries(sections).map(([section, pages]) => (
           <Route key={section} element={<Shell section={section} />}>

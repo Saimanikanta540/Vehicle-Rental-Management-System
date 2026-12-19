@@ -109,3 +109,11 @@ Paths are relative to Gateway `/api`. K requires a UUID Idempotency-Key. Reuse t
 - F7. Poll the visible inbox, refresh on focus and preserve the first read timestamp on repeat reads.
 - F8. Pickup requires a paid CONFIRMED booking today, operational availability and no conflicting possession. Return requires PICKED_UP. Both accept optional notes up to 500 characters. Use server actor and timestamps. Owner feedback accepts integer 1–5 and an optional 500-character comment. Keep it private.
 - F2/F9. Report scheduled pickups in [from, to) with from strictly before to. Count elapsed holds as EXPIRED. No revenue, exports or growth estimates.
+
+## Public screens (6.3.5.1)
+
+Native MCP supplied both HTML variants for C01 (1440 × 2462) and C04/C05 (1440 × 1024). See the [screen inventory](#screen-inventory) for exact IDs. The landing hero keeps the 5/7 split and 16:10 media area. Pickup and return dates share a row above optional vehicle type and Find Vehicles, stacking on narrow screens. A fleet link replaces unsupported public prices and availability. Retain the three rental steps, handover and pricing information. Avoid unsupported coverage claims. Auth screens use a desktop visual half and a 448 px form, hiding the visual on small screens. Server constraints supersede prototype hints and preview controls.
+
+The owner verified C01, C04 and C05 in both themes and reviewed mobile responsiveness. The temporary SVG is accepted for this checkpoint. Individual Stitch screenshot resources were unavailable. Photography licensing and final visual equivalence remain unresolved.
+
+No approved local photographs were located. [VehicleVisual](../vehicle-rental-ui/src/pages/VehicleVisual.jsx) is original neutral inline SVG, without a model claim. Replace with a licensed dark metallic SUV outside a concrete pavilion for C01/C04 and a licensed Mahindra XUV700 AX7L architectural photo for C05. Provide original files and redistribution permission, with a landscape hero crop and portrait-safe auth crops. No embedded Stitch JPEG was copied. Verify final photography and rendered equivalence separately.

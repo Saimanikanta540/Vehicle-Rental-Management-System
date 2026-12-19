@@ -30,7 +30,7 @@ function Footer({ items, onNavigate }) {
   )
 }
 
-export default function CustomerLayout({ authenticated = false, active, destinations, onNavigate, onSignOut, children }) {
+export default function CustomerLayout({ authenticated = false, landing = false, active, destinations, onNavigate, onSignOut, children }) {
   const items = authenticated ? customerItems : publicItems
   const width = active === 'profile' ? 'max-w-3xl' : active === 'notifications' ? 'max-w-4xl' : 'max-w-7xl'
   return (
@@ -62,7 +62,7 @@ export default function CustomerLayout({ authenticated = false, active, destinat
           </div>
         </div>
       </header>
-      <main id="main" tabIndex={-1} className={`mx-auto w-full flex-1 scroll-mt-20 px-4 py-8 sm:px-6 ${width} ${authenticated ? 'sm:py-12' : ''}`}>
+      <main id="main" tabIndex={-1} className={landing ? 'min-w-0 flex-1 scroll-mt-20' : `mx-auto w-full flex-1 scroll-mt-20 px-4 py-8 sm:px-6 ${width} ${authenticated ? 'sm:py-12' : ''}`}>
         {children}
       </main>
       <Footer items={items} onNavigate={onNavigate} />

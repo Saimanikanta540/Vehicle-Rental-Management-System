@@ -2,7 +2,7 @@
 
 ## Phase 6.3.4.5 foundation verification
 
-19 December 2026. Clean starting tree at 408c25e (6.3.4.4). All 84 original tests passed before corrections. Scope covers shared controls and routed shells. See the [walkthrough](../README.md#react-frontend), [component and Stitch inventory](MOTOR_DESIGN.md#react-components), [route inventory](ARCHITECTURE.md) and [deferred workflows](IMPLEMENTATION_PLAN.md#phase-635-handoff-planning-only).
+19 December 2026. Clean starting tree at 408c25e (6.3.4.4). All 84 original tests passed before corrections. Scope covers shared controls and routed shells. See the [walkthrough](../README.md#react-frontend), [component and Stitch inventory](MOTOR_DESIGN.md#react-components), [route inventory](ARCHITECTURE.md) and [deferred workflows](IMPLEMENTATION_PLAN.md#phase-635-customer-frontend).
 
 | Check | Result | Evidence |
 |---|---|---|
@@ -215,3 +215,39 @@ Each test starts the corresponding application with mocked persistence or busine
 - **UI and delivery N5** — Component tests for filters, role navigation, accessible errors, countdown, retry, expired login and empty lists. Browser automation through gateway plus manual keyboard and mobile-width review. Confirm no direct service URL or persistent token. Rehearse clean startup, reset and repeat.
 
 Record build versions, fixture clock, test IDs, observed status, sanitized correlation/event IDs, database assertions and screenshots. Use bounded polling for asynchronous assertions, fail on timeout and capture lag diagnostics. Block release on missing required evidence, duplicate charges, overlap, lost confirmation or unauthorized access.
+
+## Phase 6.3.5.1 public screens
+
+19 December 2026. Clean baseline 3147111 passed 90 tests before implementation. The existing cases remain, with public page titles updated. Vitest passed 123/123 across six files, zero failed or skipped. The 33 new cases exercise public search, filter bounds, redirects, form validation, duplicate submission, cancellation, error states, Unicode and byte limits, UUID replay after network failure, timeout and 503, changed payload, duplicate rejection and both profile outcomes. Tests use MemoryRouter and Axios adapters. ESLint and Vite passed without warnings. Audit found zero vulnerabilities. HTML 0.46/0.30 kB, CSS 23.04/5.85 kB and JS 331.46/109.16 kB raw/gzip. No backend test execution.
+
+Chrome and Edge each loaded /, /login and /register in both themes at 320, 390, 768, 1024, 1280 and 1440 CSS px (36 combinations each, 900 px height). No document overflow, missing forms or unexpected console errors. Checked empty submission focus, password visibility, dark preference on reload and keyboard outline. Temporary screenshots stayed outside Git. A separate Chrome interception of 503 responses at 320 px showed disabled submit buttons while pending and readable failures with explicit registration retry. Only the expected negative requests produced network errors. See [design limitations](MOTOR_DESIGN.md#public-screens-6351).
+
+### Earlier live customer checks by Codex
+
+Reused the local running stack in [README](../README.md#react-frontend). Automated Chrome browser interactions used the actual forms on localhost:5173. Auth requests targeted localhost:8540/api only. No inventory calls. No manual REST client was used.
+
+| Case | Evidence |
+|---|---|
+| Anonymous dated SUV search | Redirected to login. Preserved both dates and type through registration and login. |
+| Register a disposable customer | OPTIONS 200, POST 201 with Idempotency-Key, CREATED profile notice, explicit sign-in required. |
+| Wrong password and duplicate registration | Login 401 and registration 409 with safe error messages. |
+| Customer login | OPTIONS 200, POST 200, /vehicles with the original search. No auth data observed in local or session storage. |
+| Role and lifecycle | Sign-out returned home. Protected /admin redirected to login. Customer login fell back to /vehicles. Staff route showed /forbidden. Reload required sign-in. |
+
+### Owner-reported manual acceptance
+
+The owner confirmed all of the following passed. Codex did not independently repeat these manual checks.
+
+| Area | User-verified result |
+|---|---|
+| Visual review | Landing, login and registration passed light and dark theme and mobile responsiveness checks. |
+| MySQL Workbench | Customer account verified in auth_db and corresponding profile verified in user_db. |
+| Live sign-in and expiration | Administrator reached /admin, staff reached /staff and a real JWT session expired after 900 seconds. |
+| Postman registration | Fresh customer registration succeeded. Identical replay with the same Idempotency-Key returned the same account ID. Changing the payload with that key returned HTTP 409. |
+| Postman login | Correct credentials returned HTTP 200 and incorrect credentials returned HTTP 401. |
+
+### Final verification and closure
+
+Phase 6.3.5.1 closed on 19 December 2026. Codex reran lint, Vitest, production build, npm audit and Git whitespace checks. All exited 0. All 123 tests passed across six files with zero failures or skips. Lint and build reported no warnings. Audit reported zero vulnerabilities. The 114 backend passes remain historical Phase 6.2 evidence. No backend tests were rerun.
+
+PENDING provisioning and rate limiting were exercised only with mocks. Firefox and formal accessibility certification remain unverified. Stitch screenshots were unavailable. The [temporary SVG](MOTOR_DESIGN.md#public-screens-6351) remains pending licensed photography and a final rendered comparison.

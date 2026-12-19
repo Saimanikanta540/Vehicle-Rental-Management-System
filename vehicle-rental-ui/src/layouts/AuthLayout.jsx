@@ -13,7 +13,7 @@ export default function AuthLayout({ visual, onNavigate, children, footerLabel =
           <BrandLogo onHome={() => onNavigate('home')} />
           <ThemeToggle />
         </header>
-        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-md">{children}</main>
+        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-md focus-visible:outline-none">{children}</main>
         <footer className="body-sm flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4 text-secondary-text">
           <span>© 2026 MOTOR. Self-drive vehicle rentals.</span>
           <button type="button" className="label-md min-h-10 hover:text-on-surface" onClick={() => onNavigate('vehicles')}>

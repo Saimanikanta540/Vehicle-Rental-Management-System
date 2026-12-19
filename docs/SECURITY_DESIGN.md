@@ -6,9 +6,15 @@ AuthProvider owns the in-memory session and exposes status, user ID, role, expir
 
 Check expiry on timer, window focus, visibility changes and before protected requests. Abort superseded logins and session-bound requests. A session-specific abort signal identifies the owner of timers and protected 401s. Ignore stale invalidation. A failed public login, 403 or resource 404 does not invalidate the session. Sign-out clears local state and returns home without revoking an issued token on the server. No refresh endpoint exists.
 
-Signed-out protected navigation replaces the location with /login. Retain only a recognized pathname in history state, excluding query and fragment. Validate again against the signed-in role and [route inventory](ARCHITECTURE.md#react-application). Reject external URLs, unknown paths, malformed IDs and incompatible roles. Fall back to the role home. Wrong-role visits by signed-in users show /forbidden. Expiration adds a sign-in notice.
+Signed-out protected navigation replaces the location with /login. Keep a recognized pathname in history state. Only /vehicles may also carry a [filtered query](../vehicle-rental-ui/src/routes/search.js). Rebuild it at entry and on return through registration and login. Allow one value per key, no fragments or redirect parameters. Use paired valid ISO dates starting today or later in Asia/Kolkata with return strictly later, q up to 100 and vehicleType up to 50 letters, numbers, spaces or hyphens, positive maxPrice with at most eight integer and two decimal digits, page 0–21474835 and size 1–100. Treat filters as public URL data. Validate again against the signed-in role and [route inventory](ARCHITECTURE.md#react-application). Reject external URLs, unknown paths, malformed IDs and incompatible roles. Fall back to the role home. Wrong-role visits by signed-in users show /forbidden. Expiration adds a sign-in notice.
 
 The client restricts the base to the localhost Gateway and permits only resource paths or the two public authentication POSTs. It strips inherited authorization and internal profile headers. Only protected requests receive the current Bearer token. Normalized errors omit request configuration and bodies. The development showcase cannot create sessions. Browser controls and route guards cannot replace server checks.
+
+### Public forms (6.3.5.1)
+
+Email is trimmed and lowercased, required and bounded to 100 characters. Login sends the original nonblank password. AuthService validates its length and returns the same 401 for unknown, disabled and incorrect accounts. Display generic errors and respect Retry-After. Leaving the form aborts pending login or registration. Cancellation cannot undo a server write.
+
+Registration trims name (required, maximum 100) and phone (7–15 digits). Require a nonblank password with at least 12 Unicode code points and at most 72 UTF-8 bytes using TextEncoder. Confirmation must match exactly and stays local. Do not send roles. Keep the UUID and normalized payload in memory for an explicit identical retry after timeout, network failure or 5xx. Changing submitted values starts a new attempt. Leaving the form loses the replay key. No automatic retries. CREATED and PENDING both lead to a sign-in action without carrying credentials or establishing a session.
 
 ## Handover access
 

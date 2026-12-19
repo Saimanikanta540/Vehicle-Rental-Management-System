@@ -20,13 +20,14 @@ function createSessionManager(setState) {
 
   const client = createClient(() => current, endSession)
 
-  async function signIn(credentials) {
+  async function signIn(credentials, signal) {
     pending?.abort()
     const attempt = new AbortController()
     pending = attempt
     try {
-      const data = await login(client, credentials, attempt.signal)
-      attempt.signal.throwIfAborted()
+      const active = signal ? AbortSignal.any([signal, attempt.signal]) : attempt.signal
+      const data = await login(client, credentials, active)
+      active.throwIfAborted()
       const session = parseSession(data)
       current?.controller.abort()
       const controller = new AbortController()

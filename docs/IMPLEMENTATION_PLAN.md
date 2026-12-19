@@ -6,7 +6,7 @@
 
 ### Phase 6.3.4 foundation
 
-**6.3.4 implemented and verified on 19 December 2026, awaiting owner walkthrough and final approval.** See [foundation evidence](TESTING_STRATEGY.md#phase-6345-foundation-verification). Live integration remains pending. Phase 6.3.5 has not started and needs explicit approval.
+**6.3.4 approved and closed.** See [foundation evidence](TESTING_STRATEGY.md#phase-6345-foundation-verification).
 
 6.3.4.1 initialization used the Vite React JavaScript template. Node 24.14.0 and npm 11.5.2 passed installation, clean `npm ci`, lint, one Vitest/jsdom render test, production build and dependency audit (zero reported vulnerabilities). The strict localhost server returned HTTP 200 on 5173. Headless Chrome rendered all three lines with Tailwind layout and typography and no console errors. The server exited normally. No API or backend integration was tested.
 
@@ -26,13 +26,15 @@ Direct versions from [package-lock.json](../vehicle-rental-ui/package-lock.json)
 
 Run `npm ci`, `npm test` and `npm run build` when the respective scripts and lockfile exist. Customer integration (6.3.5), operational workspaces (6.4) and final integration (7) follow separate approvals. Before submission, resolve the [F2 review](REQUIREMENTS.md#submission-review) and verify the PDF p. 34 demonstration cases and pp. 35–36 deliverables.
 
-### Phase 6.3.5 handoff (planning only)
+### Phase 6.3.5 customer frontend
+
+**6.3.5.1 completed and closed on 19 December 2026.** All 123 frontend tests passed. The owner verified the public screens, MySQL records, administrator and staff redirects, real session expiration and Postman replay and login cases. See [acceptance evidence and limitations](TESTING_STRATEGY.md#phase-6351-public-screens). Phase 6.3.5.2 has not started and requires separate approval.
 
 Use the [screen IDs and operation keys](MOTOR_DESIGN.md#operation-index) with [Gateway contracts](API_CONTRACTS.md). For future live checks assume Eureka, Gateway 8540, the participating services' MySQL schemas and Auth for a valid customer session. The table lists functional dependencies beyond that base. Include Kafka for event delivery and any required consumer startup. Keep manual REST checks in Postman.
 
-| Order and deferred work | Screens and operations | Live dependencies and decision points |
+| Implementation order | Screens and operations | Live dependencies and decision points |
 |---|---|---|
-| 1 Public landing, login and registration | C01, C04–05 · L R | Static landing needs none. Auth for login, User for profile provisioning. Handle CREATED/PENDING. Return paths currently drop queries and fragments. Preserve only approved, validated search and rental-date intent when adding these flows. |
+| 1 Public landing, login and registration | C01, C04–05 · L R | Static landing needs none. Auth for login, User for profile provisioning. Handle CREATED/PENDING. Validated vehicle search and rental dates survive sign-in and registration. Fragments are dropped. |
 | 2 Marketplace and details | C02–03 · V D | Vehicle, plus Booking for availability by date. Verify image rights and mapping before using local assets. |
 | 3 Quote and create | C06 · Q B | Booking and Vehicle. Use server pricing, reconcile conflicts and reuse the creation key only for identical retries. |
 | 4 Simulated payment and confirmation | C07–08 · Pay P I | Payment, Booking, Kafka. Wait for Booking confirmation, reconcile uncertain results and rebook after definitive failure. |

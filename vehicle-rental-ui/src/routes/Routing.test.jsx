@@ -39,7 +39,7 @@ afterEach(() => {
   localStorage.clear()
 })
 
-test.each([['/', 'Vehicle Rental Management System'], ['/login', 'Sign In'], ['/register', 'Register'],
+test.each([['/', 'Your journey. Your choice.'], ['/login', 'Welcome back'], ['/register', 'Create your account'],
   ['/unlisted', 'Page not found']])('public navigation to %s', (path, title) => {
   const { inspect } = mount(path)
   expect(inspect().authenticated).toBe(false)

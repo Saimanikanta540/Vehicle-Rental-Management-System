@@ -2,9 +2,9 @@
 
 ## React frontend
 
-Phase 6.3.4 is implemented and verified, awaiting manual review and approval. See [results and limits](docs/TESTING_STRATEGY.md#phase-6345-foundation-verification) and the [customer handoff](docs/IMPLEMENTATION_PLAN.md#phase-635-handoff-planning-only). Phase 6.3.5 has not started.
+**Phase 6.3.5.1 is complete and closed.** The MOTOR landing page, sign-in and customer registration passed [automated and manual acceptance](docs/TESTING_STRATEGY.md#phase-6351-public-screens). The temporary SVG remains in use pending licensed photography. [Phase 6.3.5.2](docs/IMPLEMENTATION_PLAN.md#phase-635-customer-frontend) has not started.
 
-MOTOR has routed placeholders and standalone development previews. From the repository root with Node 24 and npm installed, run these PowerShell commands (use `npm.cmd` if PowerShell blocks npm.ps1).
+From the repository root with Node 24 and npm installed, run these PowerShell commands (use `npm.cmd` if PowerShell blocks npm.ps1).
 
 ```powershell
 Set-Location vehicle-rental-ui
@@ -15,7 +15,19 @@ npm run build
 npm run dev
 ```
 
-Open http://localhost:5173 and try Vehicles, Back, Forward, /register and an unknown URL. Signed-out requests for /vehicles, /admin and /staff should reach /login. Login and registration forms are deferred. Authenticated scenarios currently use test fixtures only.
+Open http://localhost:5173 and try Vehicles, Back, Forward, /register and an unknown URL. Signed-out requests for /vehicles, /admin and /staff should reach /login. Choose future pickup and return dates, optionally enter a vehicle type, then sign in or create a customer account. Sign in after registration to restore the search. The marketplace is still a placeholder. Refresh requires sign-in again.
+
+For this checkpoint, reuse MySQL 3306, Eureka 8761, Auth 8081, User 8083 and Gateway 8540. Check the existing local database, RSA, certificate and profile-key environment first. If a service is already running, leave it running. For a cold start, use Workbench for MySQL and run each command in a separate PowerShell terminal at the repository root in this order.
+
+```powershell
+Set-Location backend/eureka-server; .\mvnw.cmd spring-boot:run
+Set-Location backend/auth-service; .\mvnw.cmd spring-boot:run
+Set-Location backend/user-service; .\mvnw.cmd spring-boot:run
+Set-Location backend/api-gateway; .\mvnw.cmd spring-boot:run
+Set-Location vehicle-rental-ui; npm.cmd run dev
+```
+
+Wait for service discovery before submitting forms. No fleet, booking, payment, notification or Kafka startup is needed for these checks.
 
 During development only, open http://localhost:5173/dev/showcase and use Preview to switch between components and layouts. Workspace Account and Sign Out here change local presentation only. Check both themes at 320, 390, 768, 1024, 1280 and 1440 px. Open mobile navigation and widen to desktop. The drawer should close and main should receive focus. Check the compact Account button, Tab, Escape, focus return and Skip to content. Reload to verify the saved theme. The selector resets to the showcase. Production builds show Page not found at this path.
 
