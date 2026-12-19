@@ -1,5 +1,11 @@
 # Verification strategy
 
+## Phase 6.3.4.2 showcase
+
+19 December 2026. Clean npm install, ESLint (zero warnings or errors), Vitest (13 passed in two files, no skips or failures), production build and npm audit (zero reported vulnerabilities) passed. jsdom uses dialog method stand-ins. Headless Chrome on localhost:5173 independently verified native modal background focus blocking, Tab movement, Escape, trigger focus restoration, keyboard tab selection and dark preference after reload. Both fonts loaded. Both themes at 390, 768 and 1440 px had no document overflow or observed console errors. Display headings measured 32/38 px on mobile and 48/56 px at the other widths. Focus had a 2 px outline. Primary button text contrast was 7.06:1 light and 6.72:1 dark.
+
+Compared with Stitch manifest and HTML for C01, C02, C04, C06, A02, A07, S04, X01 and X02 in both themes. No individual Stitch screenshots, pixel equivalence claim, full accessibility certification or backend coverage. Repeat the [showcase walkthrough](../README.md#react-frontend--phase-6342) before approving layouts.
+
 ## Phase 6.2 checks
 
 **Completed December 18, 2026.** The closure review inspected all 114 individual cases and suite totals in 15 Surefire XML files written between 16:33 and 16:38 IST. No module source, test, resource or POM was newer than its earliest report. The review used the existing reports without rerunning Maven.

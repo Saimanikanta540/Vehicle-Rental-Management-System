@@ -23,6 +23,16 @@ MOTOR - Design System, manifest v1, contains Alert, Badge, Button, Card, Input F
 | Primary | #2347D9 | #7395FF |
 | Success / warning / error | #15803D / #B45309 / #BA1A1A | #4ADE80 / #FBBF24 / #F87171 |
 
+## React components
+
+Phase 6.3.4.2 uses [tokens.css](../vehicle-rental-ui/src/styles/tokens.css) for both 24-color palettes, Tailwind v4 semantic utilities, 4 px spacing units, elevation, 4/6/8 px radii, motion and 12 typography classes with mobile display overrides. Use semantic headings independently of visual classes. ThemeProvider initializes from a valid `motor-theme` preference or the system preference and applies the document theme before React paints. Native controls follow CSS color-scheme. Blocked storage falls back to in-memory switching.
+
+Local Latin variable WOFF2 files come from Fontsource CDN ([Inter](https://cdn.jsdelivr.net/fontsource/fonts/inter:vf@latest/latin-wght-normal.woff2), [Manrope](https://cdn.jsdelivr.net/fontsource/fonts/manrope:vf@latest/latin-wght-normal.woff2)). Preserve both Google Fonts SIL Open Font License notices in [assets/fonts](../vehicle-rental-ui/src/assets/fonts). Arial and generic sans-serif cover fallbacks.
+
+The [shared UI](../vehicle-rental-ui/src/components/ui) includes primary, secondary, tertiary, destructive and icon buttons with disabled and busy states, numeric and dot badges, text statuses, four alert tones, plain and raised cards, labeled input states, native standard and confirmation dialogs, scrollable tables and controlled underline or segmented tabs. Use tabs for panels only. ThemeToggle, LoadingSpinner, Skeleton and EmptyState support the [temporary showcase](../README.md#react-frontend--phase-6342).
+
+Information uses the primary tint. Hover follows Stitch's 90% opacity for primary actions. Pressed opacity of 80% is a local interaction choice. The structural border is only 1.30:1 light and 1.35:1 dark against the surface. Inputs use secondary text color for stronger boundaries. Disabled buttons use full-strength text on the border fill for readability. Lucide replaces reference glyphs.
+
 ## Screen inventory
 
 Append each exact ID as text to `projects/7296544925182092137/screens/`. C, A and S denote CUSTOMER, ADMIN and STAFF. Customer resources require ownership. Routes are proposed. API keys below refer to the operation index, with ? for optional enrichment.

@@ -6,9 +6,9 @@
 
 ### Phase 6.3.4 foundation
 
-**6.3.4.1 implemented and verified on 19 December 2026.** Awaiting owner verification and explicit approval for 6.3.4.2. Authorize, implement and verify each checkpoint separately. Report results and blockers before proceeding.
+**6.3.4.2 implemented and verified on 19 December 2026.** Awaiting owner verification and explicit approval for 6.3.4.3. See the [component guide](MOTOR_DESIGN.md#react-components) and [verification evidence](TESTING_STRATEGY.md#phase-6342-showcase). Authorize, implement and verify each checkpoint separately. Report results and blockers before proceeding.
 
-The [standalone smoke screen](../README.md#react-frontend--phase-6341) uses the Vite React JavaScript template. Node 24.14.0 and npm 11.5.2 passed installation, clean `npm ci`, lint, one Vitest/jsdom render test, production build and dependency audit (zero reported vulnerabilities). The strict localhost server returned HTTP 200 on 5173. Headless Chrome rendered all three lines with Tailwind layout and typography and no console errors. The server exited normally. No API or backend integration was tested.
+6.3.4.1 initialization used the Vite React JavaScript template. Node 24.14.0 and npm 11.5.2 passed installation, clean `npm ci`, lint, one Vitest/jsdom render test, production build and dependency audit (zero reported vulnerabilities). The strict localhost server returned HTTP 200 on 5173. Headless Chrome rendered all three lines with Tailwind layout and typography and no console errors. The server exited normally. No API or backend integration was tested.
 
 Direct versions from [package-lock.json](../vehicle-rental-ui/package-lock.json) at initialization:
 

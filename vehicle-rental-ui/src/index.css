@@ -1,1 +1,27 @@
 @import "tailwindcss";
+@import "./styles/tokens.css";
+
+@layer base {
+  body { @apply bg-background text-on-background font-body text-sm antialiased; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  button:enabled { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  button, input { transition: background-color var(--state-change) ease-out, opacity var(--state-change) ease-out; }
+  dialog[open] { animation: appear var(--enter) cubic-bezier(0.2, 0, 0, 1); }
+  @keyframes appear { from { opacity: 0; transform: translateY(4px); } }
+  dialog::backdrop { background: rgb(0 0 0 / 45%); }
+  html:has(dialog[open]) { overflow: hidden; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+}
+
+@layer components {
+  .panel { @apply rounded-lg border border-border bg-surface text-on-surface; }
+  .raised { @apply bg-surface-elevated text-on-surface-elevated; box-shadow: var(--shadow-panel); }
+  .action {
+    @apply inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-md px-4 py-2 font-medium;
+    &:enabled:hover { opacity: var(--hover); }
+    &:enabled:active { opacity: var(--active); }
+  }
+}
